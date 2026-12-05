@@ -1033,34 +1033,34 @@ function drawParkLamp(
   ctx.ellipse(0, 4, 14, 4, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // 기둥
+  // 기둥 (사람 대비 현실적인 공원 가로등 높이)
   ctx.fillStyle = sky.tint([56, 68, 82]);
-  ctx.fillRect(-3, -124, 6, 126);
-  ctx.fillRect(-7, -8, 14, 10);
+  ctx.fillRect(-3.5, -152, 7, 154);
+  ctx.fillRect(-8, -10, 16, 12);
 
   // 노을/밤 은은한 공원 가로등 불빛
   if (sky.nightGlow > 0.15) {
-    const glow = ctx.createRadialGradient(0, -130, 3, 0, -130, 52);
-    glow.addColorStop(0, `rgba(254, 240, 138, ${0.42 * sky.nightGlow})`);
-    glow.addColorStop(0.5, `rgba(251, 191, 36, ${0.14 * sky.nightGlow})`);
+    const glow = ctx.createRadialGradient(0, -158, 4, 0, -158, 60);
+    glow.addColorStop(0, `rgba(254, 240, 138, ${0.46 * sky.nightGlow})`);
+    glow.addColorStop(0.5, `rgba(251, 191, 36, ${0.16 * sky.nightGlow})`);
     glow.addColorStop(1, "rgba(251, 191, 36, 0)");
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(0, -130, 52, 0, Math.PI * 2);
+    ctx.arc(0, -158, 60, 0, Math.PI * 2);
     ctx.fill();
   }
 
   // 램프 구체
   ctx.fillStyle =
     sky.nightGlow > 0.15
-      ? `rgba(254, 249, 195, ${0.7 + sky.nightGlow * 0.3})`
+      ? `rgba(254, 249, 195, ${0.72 + sky.nightGlow * 0.28})`
       : sky.tint([226, 232, 240]);
   ctx.beginPath();
-  ctx.arc(0, -130, 8.5, 0, Math.PI * 2);
+  ctx.arc(0, -158, 10, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = sky.tint([40, 50, 62]);
   ctx.beginPath();
-  ctx.arc(0, -133, 9, Math.PI, 0);
+  ctx.arc(0, -161, 10.5, Math.PI, 0);
   ctx.fill();
 
   ctx.restore();
@@ -1201,29 +1201,33 @@ function drawParkPicnic(
   ctx.translate(x, baseY);
   ctx.scale(scale * dir, scale);
 
-  // 피크닉 돗자리
+  // 피크닉 돗자리 (사람 스케일에 맞게 키움)
   ctx.fillStyle = sky.tint([238, 232, 218]);
   ctx.beginPath();
-  ctx.ellipse(12, 2, 34, 11, -0.06, 0, Math.PI * 2);
+  ctx.ellipse(6, 4, 48, 15, -0.05, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = sky.tint([225, 112, 85], 0.72);
   ctx.beginPath();
-  ctx.ellipse(12, 2, 26, 7.5, -0.06, 0, Math.PI * 2);
+  ctx.ellipse(6, 4, 38, 10.5, -0.05, 0, Math.PI * 2);
   ctx.fill();
 
-  // 앉아서 쉬는 공원 방문객 2명 (작은 실루엣)
+  // 앉아서 쉬는 공원 방문객 2명 (라이더와 자연스러운 인체 비율)
   const people = [
-    { px: 2, py: -2, shirt: [56, 189, 248] as [number, number, number] },
-    { px: 20, py: -1, shirt: [51, 65, 85] as [number, number, number] },
+    { px: -10, py: 0, shirt: [56, 189, 248] as [number, number, number] },
+    { px: 18, py: 2, shirt: [51, 65, 85] as [number, number, number] },
   ];
   for (const p of people) {
     ctx.fillStyle = sky.tint(p.shirt);
     ctx.beginPath();
-    ctx.roundRect(p.px - 6, p.py - 16, 12, 16, 5);
+    ctx.roundRect(p.px - 9, p.py - 26, 18, 26, 7);
     ctx.fill();
     ctx.fillStyle = sky.tint([244, 198, 158]);
     ctx.beginPath();
-    ctx.arc(p.px, p.py - 21, 5.2, 0, Math.PI * 2);
+    ctx.arc(p.px, p.py - 34, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = sky.tint([42, 34, 30]);
+    ctx.beginPath();
+    ctx.arc(p.px, p.py - 36, 8, Math.PI, Math.PI * 2);
     ctx.fill();
   }
 
@@ -1245,19 +1249,19 @@ function drawParkBench(
 
   ctx.fillStyle = sky.tint([20, 44, 16], 0.26);
   ctx.beginPath();
-  ctx.ellipse(6, 5, 28, 6, 0, 0, Math.PI * 2);
+  ctx.ellipse(6, 6, 36, 8, 0, 0, Math.PI * 2);
   ctx.fill();
 
   // 벤치 다리
   ctx.fillStyle = sky.tint([48, 56, 66]);
-  ctx.fillRect(-14, -18, 4, 22);
-  ctx.fillRect(22, -18, 4, 22);
+  ctx.fillRect(-20, -24, 5, 28);
+  ctx.fillRect(26, -24, 5, 28);
 
   // 목재 좌판 & 등받이
   ctx.fillStyle = sky.tint([166, 114, 68]);
-  ctx.fillRect(-18, -22, 48, 6);
+  ctx.fillRect(-24, -28, 60, 8);
   ctx.fillStyle = sky.tint([146, 98, 56]);
-  ctx.fillRect(-18, -32, 48, 6);
+  ctx.fillRect(-24, -42, 60, 9);
 
   ctx.restore();
 }
@@ -1526,11 +1530,12 @@ function drawDowntownPedestrians(
 
   for (const pItem of items) {
     const p = pItem.t * pItem.t;
-    const scale = 0.28 + p * 0.92;
-    const baseY = horizonY + 12 + p * (roadHeight + 18);
+    // 자전거 라이더와 자연스럽게 어울리는 현실적 보행자 스케일
+    const scale = 0.44 + p * 1.18;
+    const baseY = horizonY + 14 + p * (roadHeight + 22);
     // 도심 인도(Sidewalk) 안쪽에 깔끔하게 배치 (도로와 건물 사이)
     const roadHalfW = lerp(42, 148, p);
-    const sidewalkOffset = 18 + p * 32 + pItem.lane * (6 + p * 12);
+    const sidewalkOffset = 20 + p * 36 + pItem.lane * (6 + p * 10);
     const x =
       pItem.side === "left"
         ? GAME_CONFIG.width / 2 - roadHalfW - sidewalkOffset
@@ -1552,32 +1557,32 @@ function drawDowntownPedestrians(
     // 그림자
     ctx.fillStyle = sky.tint([15, 23, 42], 0.28);
     ctx.beginPath();
-    ctx.ellipse(0, 2, 10, 3.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 2, 13, 4, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // 다리
     ctx.fillStyle = sky.tint([24, 32, 46]);
-    ctx.fillRect(-5, -18, 4, 18);
-    ctx.fillRect(1, -18, 4, 18);
+    ctx.fillRect(-6.5, -24, 5, 24);
+    ctx.fillRect(1.5, -24, 5, 24);
 
     // 출근 코트/재킷 상체
     ctx.fillStyle = sky.tint(coat);
     ctx.beginPath();
-    ctx.roundRect(-8.5, -42, 17, 26, 5);
+    ctx.roundRect(-11, -56, 22, 34, 6);
     ctx.fill();
 
     // 서류가방/토트백
     ctx.fillStyle = sky.tint([92, 62, 40]);
-    ctx.fillRect(7.5, -24, 5, 9);
+    ctx.fillRect(9.5, -32, 6.5, 11);
 
     // 머리 & 머리카락
     ctx.fillStyle = sky.tint([242, 198, 162]);
     ctx.beginPath();
-    ctx.arc(0, -49, 6.2, 0, Math.PI * 2);
+    ctx.arc(0, -65, 8, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = sky.tint([36, 30, 28]);
     ctx.beginPath();
-    ctx.arc(0, -50.5, 6.2, Math.PI, Math.PI * 2);
+    ctx.arc(0, -67, 8, Math.PI, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
@@ -1633,22 +1638,26 @@ function drawScrollingRoadsideProps(
         drawTreeVariant(ctx, x, baseY, item.side, scale * 0.94, item.variantSeed, false, sky, sway);
       }
     } else if (sim.zone === "PARK") {
-      // 호주 공원: 카나리아 야자수 + 피크닉/벤치 + 공원 가로등 + 풍성한 식물원 나무
+      // 호주 공원: 가로등은 도로변, 벤치/피크닉은 잔디 안쪽으로 분리해 겹침 없이 자연스럽게 배치
       const parkMod = ((item.variantSeed % 4) + 4) % 4;
+      const roadEdgeX =
+        item.side === "left"
+          ? GAME_CONFIG.width / 2 - lerp(46, 154, p)
+          : GAME_CONFIG.width / 2 + lerp(46, 154, p);
       if (parkMod === 0) {
-        drawParkPalmTree(ctx, x, baseY, item.side, scale * 1.04, sky, sway);
+        drawParkPalmTree(ctx, x, baseY, item.side, scale * 1.06, sky, sway);
       } else if (parkMod === 1) {
-        drawTreeVariant(ctx, x, baseY, item.side, scale * 0.98, 1 + (item.idx % 2), false, sky, sway);
+        drawTreeVariant(ctx, x, baseY, item.side, scale * 1.0, 1 + (item.idx % 2), false, sky, sway);
       } else if (parkMod === 2) {
-        // 오른쪽 잔디에 피크닉(왼쪽은 연못), 왼쪽엔 벤치+가로등
+        // 잔디 안쪽에 피크닉(우측) 또는 벤치(좌측)를 두고, 도로변에 큼직한 공원 가로등 분리 배치
         if (item.side === "right") {
-          drawParkPicnic(ctx, x - 18 * scale, baseY - 6, item.side, scale * 0.92, sky);
+          drawParkPicnic(ctx, x + 28 * scale, baseY - 2, item.side, scale * 1.05, sky);
         } else {
-          drawParkBench(ctx, x + 22 * scale, baseY - 4, item.side, scale * 0.88, sky);
+          drawParkBench(ctx, x - 6 * scale, baseY + 6, item.side, scale * 0.96, sky);
         }
-        drawParkLamp(ctx, x, baseY, scale * 0.86, sky);
+        drawParkLamp(ctx, roadEdgeX, baseY, scale * 1.1, sky);
       } else {
-        drawParkPalmTree(ctx, x, baseY, item.side, scale * 0.92, sky, sway);
+        drawParkPalmTree(ctx, x, baseY, item.side, scale * 0.96, sky, sway);
       }
     } else if (sim.zone === "EUCALYPTUS") {
       // 유칼립투스 숲길: 하늘까지 뻗은 마운틴 애쉬 거목 + 나무고사리 + 흰 가이드 포스트

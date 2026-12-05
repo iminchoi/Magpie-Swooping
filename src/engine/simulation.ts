@@ -231,43 +231,47 @@ function getDifficultyParams(score: number): DifficultyParams {
   const { park, eucalyptus, downtown, endless } = GAME_CONFIG.zoneThresholds;
 
   if (score < park) {
+    // 0 ~ 1,500점: 집 앞 주택가 (여유로운 워밍업)
     const t = score / park;
     return {
-      speedMult: 1.0 + t * 0.16,
-      spawnInterval: 1.28 - t * 0.14,
-      warnTimer: 0.78 - t * 0.06,
-      singleChance: 0.8,
-      feintChance: 0.2,
+      speedMult: 0.85 + t * 0.13,
+      spawnInterval: 1.62 - t * 0.18,
+      warnTimer: 0.88 - t * 0.06,
+      singleChance: 0.9,
+      feintChance: 0.1,
     };
   }
   if (score < eucalyptus) {
+    // 1,500 ~ 4,000점: 호주 공원 (부담 없이 리듬 익히는 구간)
     const t = (score - park) / (eucalyptus - park);
     return {
-      speedMult: 1.18 + t * 0.22,
-      spawnInterval: 1.12 - t * 0.14,
-      warnTimer: 0.7 - t * 0.06,
-      singleChance: 0.5,
-      feintChance: 0.38,
+      speedMult: 1.0 + t * 0.18,
+      spawnInterval: 1.38 - t * 0.18,
+      warnTimer: 0.8 - t * 0.08,
+      singleChance: 0.65,
+      feintChance: 0.28,
     };
   }
   if (score < downtown) {
+    // 4,000 ~ 7,000점: 유칼립투스 숲길 (본격 스우핑 구간)
     const t = (score - eucalyptus) / (downtown - eucalyptus);
     return {
-      speedMult: 1.4 + t * 0.25,
-      spawnInterval: 0.96 - t * 0.14,
-      warnTimer: 0.62 - t * 0.06,
-      singleChance: 0.32,
+      speedMult: 1.24 + t * 0.28,
+      spawnInterval: 1.12 - t * 0.18,
+      warnTimer: 0.68 - t * 0.08,
+      singleChance: 0.36,
       feintChance: 0.36,
     };
   }
   if (score < endless) {
+    // 7,000 ~ 10,000점: 도심 출근길 (최종 관문)
     const t = (score - downtown) / (endless - downtown);
     return {
-      speedMult: 1.65 + t * 0.3,
-      spawnInterval: 0.8 - t * 0.12,
-      warnTimer: 0.55 - t * 0.04,
-      singleChance: 0.25,
-      feintChance: 0.35,
+      speedMult: 1.54 + t * 0.32,
+      spawnInterval: 0.88 - t * 0.14,
+      warnTimer: 0.58 - t * 0.06,
+      singleChance: 0.26,
+      feintChance: 0.36,
     };
   }
 

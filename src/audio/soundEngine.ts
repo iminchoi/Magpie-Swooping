@@ -1,0 +1,228 @@
+import { GAME_CONFIG } from "../constants/game";
+import type { SoundEvent } from "../types/game";
+
+export function loadMutedPreference(): boolean {
+  try {
+    return localStorage.getItem(GAME_CONFIG.muteStorageKey) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function saveMutedPreference(muted: boolean): void {
+  try {
+    localStorage.setItem(GAME_CONFIG.muteStorageKey, muted ? "1" : "0");
+  } catch {
+    // 스토리지 접근 불가 환경 무시
+  }
+}
+
+function createDistortionCurve(amount = 42): Float32Array<ArrayBuffer> {
+  const samples = 256;
+  const buffer = new ArrayBuffer(samples * Float32Array.BYTES_PER_ELEMENT);
+  const curve = new Float32Array(buffer);
+  const deg = Math.PI / 180;
+  for (let i = 0; i < samples; i++) {
+    const x = (i * 2) / samples - 1;
+    curve[i] = ((3 + amount) * x * 20 * deg) / (Math.PI + amount * Math.abs(x));
+  }
+  return curve;
+}
+
+export class MagpieSoundEngine {
+  private ctx: AudioContext | null = null;
+  private distortionCurve: Float32Array<ArrayBuffer> | null = null;
+  private muted: boolean;
+
+  constructor(initialMuted = loadMutedPreference()) {
+    this.muted = initialMuted;
+  }
+
+  public isMuted(): boolean {
+    return this.muted;
+  }
+
+  public setMuted(nextMuted: boolean): void {
+    this.muted = nextMuted;
+    saveMutedPreference(nextMuted);
+  }
+
+  public toggleMute(): boolean {
+    this.setMuted(!this.muted);
+    return this.muted;
+  }
+
+  public unlock(): void {
+    if (this.muted || typeof window === "undefined") return;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+
+    if (!this.ctx) {
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === "suspended") {
+      void this.ctx.resume();
+    }
+  }
+
+  public play(event: SoundEvent, _combo = 0): void {
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+
+    // 게임 전자음(뿅뿅)은 모두 제거하고 거칠고 찢어지는 맥파이 울음소리만 재생
+    switch (event) {
+      case "CAW": {
+        this.playHarshMagpieScreech(now, [
+          { offset: 0, duration: 0.16, fStart: 1280, fPeak: 1750, fEnd: 640, gain: 0.18 },
+          { offset: 0.19, duration: 0.2, fStart: 1380, fPeak: 1860, fEnd: 580, gain: 0.2 },
+        ]);
+        break;
+      }
+      case "FEINT": {
+        // 도발하듯 찢어지며 치솟는 단발 괴성
+        this.playHarshMagpieScreech(now, [
+          { offset: 0, duration: 0.19, fStart: 1120, fPeak: 2350, fEnd: 820, gain: 0.19 },
+        ]);
+        break;
+      }
+      case "DOUBLE_SWOOP": {
+        // 연속 공격 직전 날카롭게 긁히는 2연타 울음
+        this.playHarshMagpieScreech(now, [
+          { offset: 0, duration: 0.11, fStart: 1620, fPeak: 2240, fEnd: 940, gain: 0.19 },
+          { offset: 0.13, duration: 0.14, fStart: 1780, fPeak: 2450, fEnd: 880, gain: 0.21 },
+        ]);
+        break;
+      }
+      case "PUNCH_HIT": {
+        // 펀치에 맞아 놀라서 내지르는 짧고 거친 비명
+        this.playHarshMagpieScreech(now, [
+          { offset: 0, duration: 0.15, fStart: 2250, fPeak: 2600, fEnd: 740, gain: 0.2 },
+        ]);
+        break;
+      }
+      case "HIT": {
+        // 플레이어 피격 시 맹렬하게 찢어지는 까치 공격음
+        this.playHarshMagpieScreech(now, [
+          { offset: 0, duration: 0.24, fStart: 1850, fPeak: 2550, fEnd: 520, gain: 0.24 },
+        ]);
+        break;
+      }
+      case "GAME_OVER": {
+        // 게임 오버 시 길게 긁히며 떨어지는 3연발 까치 울음
+        this.playHarshMagpieScreech(now, [
+          { offset: 0, duration: 0.16, fStart: 1680, fPeak: 2100, fEnd: 760, gain: 0.2 },
+          { offset: 0.19, duration: 0.17, fStart: 1520, fPeak: 1920, fEnd: 680, gain: 0.2 },
+          { offset: 0.39, duration: 0.28, fStart: 1420, fPeak: 1700, fEnd: 420, gain: 0.22 },
+        ]);
+        break;
+      }
+      case "WARN":
+      case "DODGE_COMBO":
+      case "PUNCH": {
+        // 전자 효과음 없음
+        break;
+      }
+    }
+  }
+
+  private playHarshMagpieScreech(
+    startTime: number,
+    syllables: Array<{
+      offset: number;
+      duration: number;
+      fStart: number;
+      fPeak: number;
+      fEnd: number;
+      gain: number;
+    }>
+  ): void {
+    if (!this.ctx) return;
+    if (!this.distortionCurve) {
+      this.distortionCurve = createDistortionCurve(48);
+    }
+
+    for (const s of syllables) {
+      const t0 = startTime + s.offset;
+      const tMid = t0 + s.duration * 0.28;
+      const t1 = t0 + s.duration;
+
+      // 불협화음 쌍 톱니파 + 빠른 거친 FM 변조로 목이 쉰 듯 찢어지는 성대 질감 생성
+      const oscA = this.ctx.createOscillator();
+      const oscB = this.ctx.createOscillator();
+      const fmOsc = this.ctx.createOscillator();
+      const fmGain = this.ctx.createGain();
+
+      oscA.type = "sawtooth";
+      oscB.type = "sawtooth";
+      oscA.frequency.setValueAtTime(s.fStart, t0);
+      oscA.frequency.exponentialRampToValueAtTime(s.fPeak, tMid);
+      oscA.frequency.exponentialRampToValueAtTime(Math.max(160, s.fEnd), t1);
+
+      // 약간 어긋난 배음(1.06배)으로 거슬리고 센 마찰음 형성
+      oscB.frequency.setValueAtTime(s.fStart * 1.06, t0);
+      oscB.frequency.exponentialRampToValueAtTime(s.fPeak * 1.06, tMid);
+      oscB.frequency.exponentialRampToValueAtTime(Math.max(170, s.fEnd * 1.06), t1);
+
+      fmOsc.type = "square";
+      fmOsc.frequency.setValueAtTime(108, t0);
+      fmGain.gain.setValueAtTime(240, t0);
+      fmOsc.connect(fmGain);
+      fmGain.connect(oscA.frequency);
+      fmGain.connect(oscB.frequency);
+
+      // 찢어지는 쉰 소리용 밴드패스 노이즈 레이어
+      const bufLen = Math.max(1, Math.floor(this.ctx.sampleRate * s.duration));
+      const noiseBuf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+      const data = noiseBuf.getChannelData(0);
+      for (let i = 0; i < bufLen; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = noiseBuf;
+      const noiseGain = this.ctx.createGain();
+      noiseGain.gain.setValueAtTime(0.45, t0);
+
+      // 하드 클리핑 웨이브셰이퍼 + 날카로운 포먼트 밴드패스 필터
+      const shaper = this.ctx.createWaveShaper();
+      shaper.curve = this.distortionCurve;
+      shaper.oversample = "2x";
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(1950, t0);
+      filter.frequency.exponentialRampToValueAtTime(1150, t1);
+      filter.Q.setValueAtTime(2.1, t0);
+
+      const masterGain = this.ctx.createGain();
+      masterGain.gain.setValueAtTime(0.0001, t0);
+      masterGain.gain.linearRampToValueAtTime(s.gain, t0 + 0.015);
+      masterGain.gain.setValueAtTime(s.gain * 0.85, t0 + s.duration * 0.65);
+      masterGain.gain.exponentialRampToValueAtTime(0.0001, t1);
+
+      oscA.connect(shaper);
+      oscB.connect(shaper);
+      noise.connect(noiseGain);
+      noiseGain.connect(shaper);
+
+      shaper.connect(filter);
+      filter.connect(masterGain);
+      masterGain.connect(this.ctx.destination);
+
+      oscA.start(t0);
+      oscB.start(t0);
+      fmOsc.start(t0);
+      noise.start(t0);
+
+      const stopAt = t1 + 0.02;
+      oscA.stop(stopAt);
+      oscB.stop(stopAt);
+      fmOsc.stop(stopAt);
+      noise.stop(stopAt);
+    }
+  }
+}

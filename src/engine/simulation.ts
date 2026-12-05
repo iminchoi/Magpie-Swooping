@@ -10,9 +10,21 @@ import type {
   SoundEvent,
 } from "../types/game";
 
+const MAX_NICKNAME_LENGTH = 12;
+
+function sanitizeScore(value: unknown): number {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) return 0;
+  return Math.floor(num);
+}
+
+function sanitizeNickname(value: string): string {
+  return value.trim().slice(0, MAX_NICKNAME_LENGTH);
+}
+
 export function loadBestScore(): number {
   try {
-    return Number(localStorage.getItem(GAME_CONFIG.bestScoreStorageKey) || 0);
+    return sanitizeScore(localStorage.getItem(GAME_CONFIG.bestScoreStorageKey));
   } catch {
     return 0;
   }
@@ -20,7 +32,7 @@ export function loadBestScore(): number {
 
 export function saveBestScore(score: number): void {
   try {
-    localStorage.setItem(GAME_CONFIG.bestScoreStorageKey, String(score));
+    localStorage.setItem(GAME_CONFIG.bestScoreStorageKey, String(sanitizeScore(score)));
   } catch {
     // 스토리지 접근 불가 환경 무시
   }
@@ -35,10 +47,11 @@ export function loadRankings(): RankingEntry[] {
     const byName = new Map<string, number>();
     for (const item of parsed) {
       if (typeof item?.nickname === "string" && typeof item?.score === "number") {
-        const name = item.nickname.trim();
-        if (!name) continue;
+        const name = sanitizeNickname(item.nickname);
+        const safeScore = sanitizeScore(item.score);
+        if (!name || safeScore <= 0) continue;
         const prev = byName.get(name) ?? -1;
-        if (item.score > prev) byName.set(name, item.score);
+        if (safeScore > prev) byName.set(name, safeScore);
       }
     }
     return Array.from(byName.entries())
@@ -55,13 +68,14 @@ export function upsertRankingScore(
   rawNickname: string,
   finalScore: number
 ): RankingEntry[] {
-  if (finalScore <= 0) return currentRankings;
-  const nickname = rawNickname.trim() || "익명";
+  const safeScore = sanitizeScore(finalScore);
+  if (safeScore <= 0) return currentRankings;
+  const nickname = sanitizeNickname(rawNickname) || "익명";
   const byName = new Map<string, number>();
   for (const r of currentRankings) {
-    byName.set(r.nickname, Math.max(byName.get(r.nickname) ?? -1, r.score));
+    byName.set(r.nickname, Math.max(byName.get(r.nickname) ?? -1, sanitizeScore(r.score)));
   }
-  byName.set(nickname, Math.max(byName.get(nickname) ?? -1, finalScore));
+  byName.set(nickname, Math.max(byName.get(nickname) ?? -1, safeScore));
 
   const next = Array.from(byName.entries())
     .map(([name, score]) => ({ nickname: name, score }))

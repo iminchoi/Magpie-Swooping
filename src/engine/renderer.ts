@@ -239,17 +239,28 @@ function drawOfficeSkyline(
   if (progress < 0.2) return;
 
   const t = Math.min(1, (progress - 0.2) / 0.8);
-  const scale = 0.25 + t * 0.75;
+  const scale = 0.28 + t * 0.82;
   const alpha = Math.min(1, t * 1.45);
   const cx = GAME_CONFIG.width / 2;
 
-  const buildings: Array<{ dx: number; w: number; h: number; shade: [number, number, number]; isMain?: boolean }> = [
-    { dx: -108, w: 26, h: 46, shade: [108, 128, 146] },
-    { dx: -76, w: 32, h: 68, shade: [94, 114, 134] },
-    { dx: -40, w: 28, h: 52, shade: [116, 134, 152] },
-    { dx: -6, w: 40, h: 86, shade: [82, 102, 124], isMain: true },
-    { dx: 40, w: 30, h: 60, shade: [102, 122, 140] },
-    { dx: 74, w: 26, h: 44, shade: [118, 136, 154] },
+  const buildings: Array<{
+    dx: number;
+    w: number;
+    h: number;
+    shade: [number, number, number];
+    isMain?: boolean;
+    spire?: boolean;
+  }> = [
+    { dx: -178, w: 30, h: 54, shade: [104, 122, 142] },
+    { dx: -144, w: 32, h: 72, shade: [92, 112, 134] },
+    { dx: -108, w: 28, h: 58, shade: [112, 130, 148] },
+    { dx: -74, w: 34, h: 86, shade: [88, 108, 130] },
+    { dx: -38, w: 28, h: 64, shade: [116, 134, 152] },
+    { dx: -4, w: 42, h: 106, shade: [78, 98, 122], isMain: true },
+    { dx: 40, w: 32, h: 78, shade: [98, 118, 138], spire: true },
+    { dx: 76, w: 28, h: 62, shade: [114, 132, 150] },
+    { dx: 112, w: 34, h: 82, shade: [90, 110, 132] },
+    { dx: 150, w: 30, h: 56, shade: [106, 124, 144] },
   ];
 
   ctx.save();
@@ -262,6 +273,11 @@ function drawOfficeSkyline(
 
     ctx.fillStyle = sky.tint(b.shade);
     ctx.fillRect(bx, by, bw, bh);
+
+    if (b.spire) {
+      ctx.fillStyle = sky.tint([128, 146, 166]);
+      ctx.fillRect(bx + bw / 2 - 1.5, by - 16 * scale, 3, 16 * scale);
+    }
 
     // 빌딩 창문 패턴 (노을/밤에는 따뜻한 사무실 불빛)
     const cols = b.isMain ? 4 : 3;
@@ -286,12 +302,12 @@ function drawOfficeSkyline(
     }
 
     // 70% 이상 근접 시 메인 회사 옥상에 OFFICE 간판 표시
-    if (b.isMain && t > 0.62) {
-      const signAlpha = Math.min(1, (t - 0.62) / 0.25);
+    if (b.isMain && t > 0.55) {
+      const signAlpha = Math.min(1, (t - 0.55) / 0.25);
       ctx.save();
       ctx.globalAlpha = alpha * signAlpha;
-      const signW = 34 * scale;
-      const signH = 10 * scale;
+      const signW = 36 * scale;
+      const signH = 11 * scale;
       const sx = bx + bw / 2 - signW / 2;
       const sy = by - signH - 2;
       ctx.fillStyle = sky.tint([15, 23, 42]);
@@ -306,7 +322,63 @@ function drawOfficeSkyline(
       ctx.restore();
     }
   }
+
+  // 호주 도심 상징: 지평선 우측 하버 쪽에 미니멀한 오페라 하우스 돛 실루엣
+  if (t > 0.5) {
+    const opScale = scale * 0.9;
+    const ox = cx + 72 * scale;
+    const oy = horizonY + 2;
+    ctx.fillStyle = sky.tint([244, 241, 234]);
+    ctx.beginPath();
+    ctx.moveTo(ox - 24 * opScale, oy);
+    ctx.quadraticCurveTo(ox - 16 * opScale, oy - 24 * opScale, ox - 4 * opScale, oy);
+    ctx.moveTo(ox - 10 * opScale, oy);
+    ctx.quadraticCurveTo(ox + 2 * opScale, oy - 30 * opScale, ox + 16 * opScale, oy);
+    ctx.moveTo(ox + 8 * opScale, oy);
+    ctx.quadraticCurveTo(ox + 18 * opScale, oy - 20 * opScale, ox + 28 * opScale, oy);
+    ctx.fill();
+  }
+
   ctx.restore();
+}
+
+function drawEucalyptusForestBackdrop(
+  ctx: CanvasRenderingContext2D,
+  horizonY: number,
+  sky: SampledSky
+): void {
+  // 유칼립투스 숲길 전용: 양옆으로 하늘 높이 뻗은 원경 숲 벽 (중앙 시야는 비워둠)
+  const drawWallSide = (isLeft: boolean) => {
+    const baseX = isLeft ? 0 : GAME_CONFIG.width;
+    const dir = isLeft ? 1 : -1;
+
+    // 짙은 숲 안개 수관 벽
+    ctx.fillStyle = sky.tint([48, 86, 52], 0.72);
+    ctx.beginPath();
+    ctx.moveTo(baseX, horizonY + 4);
+    ctx.lineTo(baseX, 46);
+    ctx.quadraticCurveTo(baseX + dir * 92, 68, baseX + dir * 136, 170);
+    ctx.quadraticCurveTo(baseX + dir * 158, 285, baseX + dir * 168, horizonY + 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // 원경 수직 유칼립투스 기둥 실루엣들
+    const trunks = [18, 42, 68, 96, 124, 148];
+    for (let i = 0; i < trunks.length; i++) {
+      const tx = baseX + dir * trunks[i];
+      const topY = 72 + i * 24;
+      const w = 6.5 - i * 0.6;
+      // 상단 회백색 기둥
+      ctx.fillStyle = sky.tint([186, 184, 174], 0.42 - i * 0.04);
+      ctx.fillRect(tx - w / 2, topY, w, horizonY - topY);
+      // 하단 짙은 갈색 껍질
+      ctx.fillStyle = sky.tint([92, 66, 46], 0.45 - i * 0.04);
+      ctx.fillRect(tx - w / 2, horizonY - 58 + i * 5, w, 58 - i * 5);
+    }
+  };
+
+  drawWallSide(true);
+  drawWallSide(false);
 }
 
 function drawGroundAndPath(
@@ -321,39 +393,82 @@ function drawGroundAndPath(
   ctx.fillStyle = groundGrad;
   ctx.fillRect(0, horizonY, GAME_CONFIG.width, GAME_CONFIG.height - horizonY);
 
-  // 구간별 잔디/지반 톤 보정 (유칼립투스 숲길은 깊게, 도심은 차분한 회녹색)
-  if (sim.zone === "EUCALYPTUS") {
-    ctx.fillStyle = sky.tint([34, 62, 24], 0.24);
+  // 구간별 지반 차별화
+  if (sim.zone === "PARK") {
+    // 호주 공원: 화사한 연두빛 잔디 + 왼쪽 공원 연못/호수 (사진 #1, #2 고증)
+    ctx.fillStyle = sky.tint([134, 198, 48], 0.28);
+    ctx.fillRect(0, horizonY, GAME_CONFIG.width, GAME_CONFIG.height - horizonY);
+
+    // 왼쪽 공원 연못 (부드러운 석축 테두리 + 하늘빛 수면)
+    ctx.fillStyle = sky.tint([208, 196, 174]);
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY + 12);
+    ctx.quadraticCurveTo(126, horizonY + 28, 108, horizonY + 72);
+    ctx.quadraticCurveTo(92, horizonY + 110, 0, horizonY + 128);
+    ctx.closePath();
+    ctx.fill();
+
+    const waterGrad = ctx.createLinearGradient(0, horizonY + 14, 0, horizonY + 122);
+    waterGrad.addColorStop(0, sky.tint([86, 148, 184]));
+    waterGrad.addColorStop(1, sky.tint([58, 108, 138]));
+    ctx.fillStyle = waterGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY + 15);
+    ctx.quadraticCurveTo(118, horizonY + 30, 102, horizonY + 70);
+    ctx.quadraticCurveTo(86, horizonY + 106, 0, horizonY + 122);
+    ctx.closePath();
+    ctx.fill();
+
+    // 수면 잔물결 하이라이트
+    ctx.strokeStyle = sky.tint([224, 242, 254], 0.42);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(16, horizonY + 42);
+    ctx.lineTo(62, horizonY + 42);
+    ctx.moveTo(28, horizonY + 64);
+    ctx.lineTo(84, horizonY + 64);
+    ctx.moveTo(12, horizonY + 88);
+    ctx.lineTo(54, horizonY + 88);
+    ctx.stroke();
+  } else if (sim.zone === "EUCALYPTUS") {
+    // 유칼립투스 숲길: 그늘진 짙은 부시랜드 바닥
+    ctx.fillStyle = sky.tint([24, 50, 22], 0.36);
     ctx.fillRect(0, horizonY, GAME_CONFIG.width, GAME_CONFIG.height - horizonY);
   } else if (sim.zone === "DOWNTOWN" || sim.zone === "ENDLESS") {
-    ctx.fillStyle = sky.tint([56, 72, 66], 0.32);
+    // 도심 출근길: 잔디 대신 도심 콘크리트 인도(Sidewalk)
+    const sidewalkGrad = ctx.createLinearGradient(0, horizonY, 0, GAME_CONFIG.height);
+    sidewalkGrad.addColorStop(0, sky.tint([154, 162, 172]));
+    sidewalkGrad.addColorStop(1, sky.tint([116, 124, 136]));
+    ctx.fillStyle = sidewalkGrad;
     ctx.fillRect(0, horizonY, GAME_CONFIG.width, GAME_CONFIG.height - horizonY);
   }
 
-  // 구간별 자전거 도로 재질/색감 (주택가 보도 -> 공원 사암길 -> 숲길 흙길 -> 도심 아스팔트)
+  // 구간별 도로 재질/색감
   const cx = GAME_CONFIG.width / 2;
   let roadTopRgb: [number, number, number] = [196, 188, 172];
   let roadBottomRgb: [number, number, number] = [164, 154, 138];
   let dashAlpha = 0.48;
-  let edgeAlpha = 0.26;
+  let edgeAlpha = 0.28;
 
   if (sim.zone === "PARK") {
-    roadTopRgb = [204, 184, 146];
-    roadBottomRgb = [172, 144, 106];
+    roadTopRgb = [214, 194, 156];
+    roadBottomRgb = [184, 158, 118];
   } else if (sim.zone === "EUCALYPTUS") {
-    roadTopRgb = [178, 154, 120];
-    roadBottomRgb = [142, 118, 86];
-    dashAlpha = 0.36;
-  } else if (sim.zone === "DOWNTOWN" || sim.zone === "ENDLESS") {
-    roadTopRgb = [116, 126, 142];
-    roadBottomRgb = [82, 92, 108];
+    // 사진 #3, #4의 숲속 아스팔트/자갈길
+    roadTopRgb = [148, 154, 150];
+    roadBottomRgb = [108, 114, 112];
     dashAlpha = 0.62;
-    edgeAlpha = 0.42;
+    edgeAlpha = 0.4;
+  } else if (sim.zone === "DOWNTOWN" || sim.zone === "ENDLESS") {
+    roadTopRgb = [98, 108, 122];
+    roadBottomRgb = [68, 76, 90];
+    dashAlpha = 0.68;
+    edgeAlpha = 0.5;
   }
 
   const pathGrad = ctx.createLinearGradient(0, horizonY, 0, GAME_CONFIG.height);
-  pathGrad.addColorStop(0, sky.tint(roadTopRgb, 0.9));
-  pathGrad.addColorStop(1, sky.tint(roadBottomRgb, 0.94));
+  pathGrad.addColorStop(0, sky.tint(roadTopRgb, 0.94));
+  pathGrad.addColorStop(1, sky.tint(roadBottomRgb, 0.96));
 
   ctx.fillStyle = pathGrad;
   ctx.beginPath();
@@ -365,7 +480,19 @@ function drawGroundAndPath(
   ctx.closePath();
   ctx.fill();
 
-  // 자전거 도로 양옆 흰색 차선
+  // 도심 연석(Curb) 경계선
+  if (sim.zone === "DOWNTOWN" || sim.zone === "ENDLESS") {
+    ctx.strokeStyle = sky.tint([203, 213, 225], 0.55);
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(cx - 38, horizonY);
+    ctx.quadraticCurveTo(cx - 90, horizonY + 95, cx - 142, GAME_CONFIG.height);
+    ctx.moveTo(cx + 38, horizonY);
+    ctx.quadraticCurveTo(cx + 90, horizonY + 95, cx + 142, GAME_CONFIG.height);
+    ctx.stroke();
+  }
+
+  // 자전거 도로 양옆 차선
   ctx.strokeStyle = sky.tint([248, 250, 252], edgeAlpha);
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -375,7 +502,7 @@ function drawGroundAndPath(
   ctx.quadraticCurveTo(cx + 84, horizonY + 95, cx + 134, GAME_CONFIG.height);
   ctx.stroke();
 
-  // 앞으로 달리는 속도감을 주는 중앙 자전거 도로 점선 (원근 스크롤)
+  // 앞으로 달리는 속도감을 주는 중앙 도로 점선 (원근 스크롤)
   const roadHeight = GAME_CONFIG.height - horizonY;
   const dashCount = 6;
   const scrollFrac = sim.roadScroll % 1;
@@ -991,41 +1118,470 @@ function drawCityStreetlamp(
   ctx.restore();
 }
 
-function drawStreetTree(
+function drawParkPalmTree(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  baseY: number,
+  side: "left" | "right",
+  scale: number,
+  sky: SampledSky,
+  sway: number
+): void {
+  const dir = side === "left" ? 1 : -1;
+  ctx.save();
+  ctx.translate(x, baseY);
+  ctx.scale(scale * dir, scale);
+
+  // 바닥 그림자
+  ctx.fillStyle = sky.tint([24, 52, 16], 0.24);
+  ctx.beginPath();
+  ctx.ellipse(2, 6, 30, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 카나리아 야자수 기둥 (호주 왕립식물원/공원 상징)
+  ctx.fillStyle = sky.tint([118, 96, 74]);
+  ctx.beginPath();
+  ctx.moveTo(-12, 8);
+  ctx.quadraticCurveTo(-8, -80, -6 + sway * 0.2, -162);
+  ctx.lineTo(8 + sway * 0.2, -162);
+  ctx.quadraticCurveTo(10, -80, 14, 8);
+  ctx.closePath();
+  ctx.fill();
+
+  // 야자수 마디 결
+  ctx.strokeStyle = sky.tint([84, 66, 48], 0.65);
+  ctx.lineWidth = 1.6;
+  for (let py = -14; py > -154; py -= 14) {
+    ctx.beginPath();
+    ctx.moveTo(-9, py);
+    ctx.lineTo(10, py + 2);
+    ctx.stroke();
+  }
+
+  // 방사형으로 풍성하게 뻗은 야자수 잎
+  const topX = 1 + sway * 0.45;
+  const topY = -164;
+  const fronds = [
+    { angle: -2.75, len: 62, c: [64, 114, 48] as [number, number, number] },
+    { angle: -2.25, len: 66, c: [76, 128, 52] as [number, number, number] },
+    { angle: -1.75, len: 58, c: [92, 146, 58] as [number, number, number] },
+    { angle: -1.25, len: 64, c: [84, 138, 54] as [number, number, number] },
+    { angle: -0.75, len: 66, c: [72, 124, 50] as [number, number, number] },
+    { angle: -0.35, len: 58, c: [60, 108, 44] as [number, number, number] },
+    { angle: 0.15, len: 48, c: [52, 98, 40] as [number, number, number] },
+    { angle: 2.95, len: 48, c: [54, 100, 42] as [number, number, number] },
+  ];
+  for (const f of fronds) {
+    const endX = topX + Math.cos(f.angle) * f.len;
+    const endY = topY + Math.sin(f.angle) * f.len + 18;
+    const midX = topX + Math.cos(f.angle) * (f.len * 0.52);
+    const midY = topY + Math.sin(f.angle) * (f.len * 0.52) - 8;
+    ctx.strokeStyle = sky.tint(f.c);
+    ctx.lineWidth = 8.5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(topX, topY);
+    ctx.quadraticCurveTo(midX, midY, endX, endY);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function drawParkPicnic(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  baseY: number,
+  side: "left" | "right",
+  scale: number,
+  sky: SampledSky
+): void {
+  const dir = side === "left" ? 1 : -1;
+  ctx.save();
+  ctx.translate(x, baseY);
+  ctx.scale(scale * dir, scale);
+
+  // 피크닉 돗자리
+  ctx.fillStyle = sky.tint([238, 232, 218]);
+  ctx.beginPath();
+  ctx.ellipse(12, 2, 34, 11, -0.06, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = sky.tint([225, 112, 85], 0.72);
+  ctx.beginPath();
+  ctx.ellipse(12, 2, 26, 7.5, -0.06, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 앉아서 쉬는 공원 방문객 2명 (작은 실루엣)
+  const people = [
+    { px: 2, py: -2, shirt: [56, 189, 248] as [number, number, number] },
+    { px: 20, py: -1, shirt: [51, 65, 85] as [number, number, number] },
+  ];
+  for (const p of people) {
+    ctx.fillStyle = sky.tint(p.shirt);
+    ctx.beginPath();
+    ctx.roundRect(p.px - 6, p.py - 16, 12, 16, 5);
+    ctx.fill();
+    ctx.fillStyle = sky.tint([244, 198, 158]);
+    ctx.beginPath();
+    ctx.arc(p.px, p.py - 21, 5.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function drawParkBench(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  baseY: number,
+  side: "left" | "right",
+  scale: number,
+  sky: SampledSky
+): void {
+  const dir = side === "left" ? 1 : -1;
+  ctx.save();
+  ctx.translate(x, baseY);
+  ctx.scale(scale * dir, scale);
+
+  ctx.fillStyle = sky.tint([20, 44, 16], 0.26);
+  ctx.beginPath();
+  ctx.ellipse(6, 5, 28, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 벤치 다리
+  ctx.fillStyle = sky.tint([48, 56, 66]);
+  ctx.fillRect(-14, -18, 4, 22);
+  ctx.fillRect(22, -18, 4, 22);
+
+  // 목재 좌판 & 등받이
+  ctx.fillStyle = sky.tint([166, 114, 68]);
+  ctx.fillRect(-18, -22, 48, 6);
+  ctx.fillStyle = sky.tint([146, 98, 56]);
+  ctx.fillRect(-18, -32, 48, 6);
+
+  ctx.restore();
+}
+
+function drawTreeFern(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  scale: number,
+  sky: SampledSky
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+
+  // 호주 숲길 하부의 울창한 나무고사리(Tree Fern)
+  const fronds = [-2.55, -2.1, -1.6, -1.1, -0.6, -0.25];
+  for (let i = 0; i < fronds.length; i++) {
+    const a = fronds[i];
+    const len = 34 + (i % 2) * 8;
+    const ex = Math.cos(a) * len;
+    const ey = Math.sin(a) * len + 12;
+    const mx = Math.cos(a) * (len * 0.52);
+    const my = Math.sin(a) * (len * 0.52) - 6;
+    ctx.strokeStyle = sky.tint(i % 2 === 0 ? [52, 118, 48] : [74, 142, 58]);
+    ctx.lineWidth = 6;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(mx, my, ex, ey);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function drawTallMountainAsh(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  baseY: number,
+  side: "left" | "right",
+  scale: number,
+  withFern: boolean,
+  sky: SampledSky,
+  sway: number
+): void {
+  const dir = side === "left" ? 1 : -1;
+  ctx.save();
+  ctx.translate(x, baseY);
+  ctx.scale(scale * dir, scale);
+
+  // 그림자
+  ctx.fillStyle = sky.tint([18, 36, 14], 0.28);
+  ctx.beginPath();
+  ctx.ellipse(2, 8, 28, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 하늘 끝까지 곧게 뻗은 호주 마운틴 애쉬(유칼립투스) 거대 기둥 (사진 #3, #4 고증)
+  // 상단: 매끄러운 회백색 껍질
+  ctx.fillStyle = sky.tint([216, 212, 198]);
+  ctx.beginPath();
+  ctx.moveTo(-12, 10);
+  ctx.lineTo(-9 + sway * 0.12, -370);
+  ctx.lineTo(10 + sway * 0.12, -370);
+  ctx.lineTo(14, 10);
+  ctx.closePath();
+  ctx.fill();
+
+  // 기둥 오른쪽 원통 음영
+  ctx.fillStyle = sky.tint([166, 160, 146], 0.52);
+  ctx.beginPath();
+  ctx.moveTo(3, 10);
+  ctx.lineTo(4 + sway * 0.12, -370);
+  ctx.lineTo(10 + sway * 0.12, -370);
+  ctx.lineTo(14, 10);
+  ctx.closePath();
+  ctx.fill();
+
+  // 하단 35%: 거친 짙은 갈색 껍질 (호주 마운틴 애쉬 핵심 특징!)
+  ctx.fillStyle = sky.tint([104, 70, 44]);
+  ctx.beginPath();
+  ctx.moveTo(-13, 10);
+  ctx.lineTo(-11, -118);
+  ctx.lineTo(0, -104);
+  ctx.lineTo(11, -124);
+  ctx.lineTo(15, 10);
+  ctx.closePath();
+  ctx.fill();
+
+  // 상단 높은 숲 수관
+  drawCanopyBlobs(
+    ctx,
+    [
+      { dx: -12, dy: -315, rx: 46, ry: 30, color: [52, 96, 56] },
+      { dx: 34, dy: -292, rx: 40, ry: 26, color: [64, 112, 66] },
+      { dx: 12, dy: -355, rx: 50, ry: 34, color: [78, 128, 76] },
+      { dx: -16, dy: -262, rx: 34, ry: 22, color: [68, 116, 68] },
+    ],
+    sky,
+    sway * 0.55
+  );
+
+  // 하부 나무고사리(Tree Fern) 덤불
+  if (withFern) {
+    drawTreeFern(ctx, 22, 6, 1.05, sky);
+  }
+
+  ctx.restore();
+}
+
+function drawGuidePost(
   ctx: CanvasRenderingContext2D,
   x: number,
   baseY: number,
   scale: number,
-  sky: SampledSky,
-  sway: number
+  sky: SampledSky
 ): void {
   ctx.save();
   ctx.translate(x, baseY);
   ctx.scale(scale, scale);
 
-  ctx.fillStyle = sky.tint([36, 46, 56], 0.3);
-  ctx.beginPath();
-  ctx.ellipse(0, 5, 18, 5, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 단정한 도심 가로수 줄기
-  ctx.fillStyle = sky.tint([118, 92, 72]);
-  ctx.fillRect(-5, -108, 10, 112);
-
-  // 둥글게 정돈된 수관
-  drawCanopyBlobs(
-    ctx,
-    [
-      { dx: -14, dy: -116, rx: 22, ry: 18, color: [58, 108, 68] },
-      { dx: 14, dy: -114, rx: 21, ry: 17, color: [68, 120, 76] },
-      { dx: 0, dy: -134, rx: 26, ry: 22, color: [84, 138, 88] },
-      { dx: -4, dy: -142, rx: 16, ry: 12, color: [108, 158, 106] },
-    ],
-    sky,
-    sway * 0.45
-  );
+  ctx.fillStyle = sky.tint([238, 242, 246]);
+  ctx.fillRect(-3.5, -34, 7, 36);
+  ctx.fillStyle = sky.nightGlow > 0.2 ? "#f87171" : sky.tint([220, 38, 38]);
+  ctx.fillRect(-3.5, -28, 7, 6);
 
   ctx.restore();
+}
+
+function drawCityBuilding(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  baseY: number,
+  side: "left" | "right",
+  scale: number,
+  variant: number,
+  sky: SampledSky
+): void {
+  const dir = side === "left" ? 1 : -1;
+  const v = ((variant % 4) + 4) % 4;
+  ctx.save();
+  ctx.translate(x, baseY);
+  ctx.scale(scale * dir, scale);
+
+  const winLit =
+    sky.nightGlow > 0.18
+      ? `rgba(254, 240, 138, ${0.42 + sky.nightGlow * 0.54})`
+      : sky.tint([176, 210, 236], 0.8);
+
+  // 바닥 그림자
+  ctx.fillStyle = sky.tint([24, 30, 40], 0.26);
+  ctx.fillRect(-108, 0, 146, 8);
+
+  if (v === 0) {
+    // 0) 모던 유리 커튼월 오피스 타워 (시드니 CBD)
+    ctx.fillStyle = sky.tint([66, 88, 114]);
+    ctx.fillRect(-114, -275, 148, 277);
+    // 유리창 격자
+    ctx.fillStyle = winLit;
+    for (let wy = -258; wy < -52; wy += 24) {
+      for (let wx = -102; wx < 22; wx += 22) {
+        ctx.fillRect(wx, wy, 15, 16);
+      }
+    }
+    // 1층 유리 로비 & 어닝
+    ctx.fillStyle = sky.tint([30, 41, 59]);
+    ctx.fillRect(-114, -44, 154, 9);
+    ctx.fillStyle =
+      sky.nightGlow > 0.2 ? `rgba(254, 243, 199, ${0.5 + sky.nightGlow * 0.4})` : sky.tint([203, 213, 225], 0.7);
+    ctx.fillRect(-104, -35, 130, 35);
+  } else if (v === 1) {
+    // 1) 헤리티지 빅토리아 양식 사암/붉은 벽돌 도심 건물 (시드니 피트 스트리트 사진 #6 고증)
+    ctx.fillStyle = sky.tint([178, 118, 92]);
+    ctx.fillRect(-114, -238, 146, 240);
+    // 크림색 코니스(장식 띠)
+    ctx.fillStyle = sky.tint([234, 224, 204]);
+    ctx.fillRect(-116, -242, 150, 9);
+    ctx.fillRect(-114, -148, 146, 6);
+    ctx.fillRect(-114, -64, 146, 6);
+
+    // 아치형 클래식 창문
+    for (const wy of [-222, -130]) {
+      for (const wx of [-96, -56, -16]) {
+        ctx.fillStyle = sky.tint([234, 224, 204]);
+        ctx.beginPath();
+        ctx.roundRect(wx - 2, wy - 2, 26, 46, [13, 13, 0, 0]);
+        ctx.fill();
+        ctx.fillStyle = winLit;
+        ctx.beginPath();
+        ctx.roundRect(wx, wy, 22, 42, [11, 11, 0, 0]);
+        ctx.fill();
+      }
+    }
+
+    // 1층 상가 어닝 & 따뜻한 쇼윈도
+    ctx.fillStyle = sky.tint([36, 46, 58]);
+    ctx.fillRect(-114, -56, 156, 11);
+    ctx.fillStyle = `rgba(254, 240, 138, ${0.42 + sky.nightGlow * 0.5})`;
+    ctx.fillRect(-102, -45, 126, 45);
+  } else if (v === 2) {
+    // 2) 도심 상가/카페 빌딩 (노란/앰버 간판 포인트 — 사진 #6 JB/상가 감성)
+    ctx.fillStyle = sky.tint([196, 192, 184]);
+    ctx.fillRect(-112, -214, 144, 216);
+    ctx.fillStyle = winLit;
+    for (const wy of [-194, -124]) {
+      ctx.fillRect(-100, wy, 120, 44);
+    }
+    // 눈에 띄는 상가 간판 & 어닝
+    ctx.fillStyle = sky.tint([24, 28, 36]);
+    ctx.fillRect(-112, -62, 154, 18);
+    ctx.fillStyle = sky.tint([250, 204, 21]);
+    ctx.fillRect(-38, -58, 66, 11);
+    ctx.fillStyle = `rgba(254, 243, 199, ${0.46 + sky.nightGlow * 0.45})`;
+    ctx.fillRect(-102, -44, 124, 44);
+  } else {
+    // 3) 콘크리트 & 가로 통창 고층 오피스
+    ctx.fillStyle = sky.tint([138, 148, 162]);
+    ctx.fillRect(-116, -290, 150, 292);
+    // 가로 통창 밴드
+    for (let wy = -272; wy < -48; wy += 28) {
+      ctx.fillStyle = sky.tint([48, 62, 78]);
+      ctx.fillRect(-108, wy, 136, 16);
+      ctx.fillStyle = winLit;
+      ctx.fillRect(-104, wy + 2, 128, 12);
+    }
+    ctx.fillStyle = sky.tint([30, 41, 59]);
+    ctx.fillRect(-116, -42, 156, 8);
+  }
+
+  ctx.restore();
+}
+
+function drawDowntownPedestrians(
+  ctx: CanvasRenderingContext2D,
+  sim: SimulationState,
+  horizonY: number,
+  sky: SampledSky
+): void {
+  const roadHeight = GAME_CONFIG.height - horizonY;
+  // 7,000점(2명) -> 9,800점+(10명)으로 갈수록 출근 인파가 자연스럽게 많아짐
+  const progress = Math.max(0, Math.min(1, (sim.score - 7000) / 2800));
+  const activeCount = Math.max(2, Math.min(10, Math.round(2 + progress * 8)));
+
+  const palette: Array<[number, number, number]> = [
+    [30, 41, 59], // 네이비 정장
+    [180, 156, 126], // 베이지 트렌치코트
+    [51, 65, 85], // 차콜 자켓
+    [127, 29, 29], // 버건디 코트
+    [71, 85, 105], // 슬레이트 수트
+    [39, 39, 42], // 블랙 코트
+  ];
+
+  const items: Array<{ t: number; idx: number; side: "left" | "right"; lane: number }> = [];
+  for (let i = 0; i < activeCount; i++) {
+    const offset = (i * 0.137 + 0.05) % 1;
+    // 보행자는 자전거보다 약간 느리게 스쳐 지나감
+    const t = (offset + sim.roadScroll * 0.29) % 1;
+    items.push({
+      t,
+      idx: i,
+      side: i % 2 === 0 ? "left" : "right",
+      lane: (i % 3) - 1,
+    });
+  }
+  items.sort((a, b) => a.t - b.t);
+
+  for (const pItem of items) {
+    const p = pItem.t * pItem.t;
+    const scale = 0.28 + p * 0.92;
+    const baseY = horizonY + 12 + p * (roadHeight + 18);
+    // 도심 인도(Sidewalk) 안쪽에 깔끔하게 배치 (도로와 건물 사이)
+    const roadHalfW = lerp(42, 148, p);
+    const sidewalkOffset = 18 + p * 32 + pItem.lane * (6 + p * 12);
+    const x =
+      pItem.side === "left"
+        ? GAME_CONFIG.width / 2 - roadHalfW - sidewalkOffset
+        : GAME_CONFIG.width / 2 + roadHalfW + sidewalkOffset;
+
+    const fadeIn = Math.min(1, pItem.t / 0.15);
+    const fadeOut = pItem.t > 0.9 ? Math.max(0, (1 - pItem.t) / 0.1) : 1;
+    const alpha = fadeIn * fadeOut;
+    if (alpha <= 0.03) continue;
+
+    const bob = Math.abs(Math.sin(sim.roadScroll * 8 + pItem.idx * 2.1)) * 2.4;
+    const coat = palette[pItem.idx % palette.length];
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, baseY - bob * scale);
+    ctx.scale(scale, scale);
+
+    // 그림자
+    ctx.fillStyle = sky.tint([15, 23, 42], 0.28);
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 10, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 다리
+    ctx.fillStyle = sky.tint([24, 32, 46]);
+    ctx.fillRect(-5, -18, 4, 18);
+    ctx.fillRect(1, -18, 4, 18);
+
+    // 출근 코트/재킷 상체
+    ctx.fillStyle = sky.tint(coat);
+    ctx.beginPath();
+    ctx.roundRect(-8.5, -42, 17, 26, 5);
+    ctx.fill();
+
+    // 서류가방/토트백
+    ctx.fillStyle = sky.tint([92, 62, 40]);
+    ctx.fillRect(7.5, -24, 5, 9);
+
+    // 머리 & 머리카락
+    ctx.fillStyle = sky.tint([242, 198, 162]);
+    ctx.beginPath();
+    ctx.arc(0, -49, 6.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = sky.tint([36, 30, 28]);
+    ctx.beginPath();
+    ctx.arc(0, -50.5, 6.2, Math.PI, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
 }
 
 function drawScrollingRoadsideProps(
@@ -1056,10 +1612,8 @@ function drawScrollingRoadsideProps(
 
   for (const item of items) {
     const p = item.t * item.t;
-    // 사람(자전거) 대비 현실적인 스케일: 근경에서 집과 나무가 라이더보다 확실히 크게 지나감
     const scale = 0.34 + p * 1.38;
     const baseY = horizonY + 8 + p * (roadHeight + 34);
-    // 지평선 양옆 외곽에서 시작해 화면 바깥쪽 가장자리로 부드럽게 스쳐 지나감
     const edgeOffset = lerp(146, -24, p);
     const x = item.side === "left" ? edgeOffset : GAME_CONFIG.width - edgeOffset;
 
@@ -1079,39 +1633,50 @@ function drawScrollingRoadsideProps(
         drawTreeVariant(ctx, x, baseY, item.side, scale * 0.94, item.variantSeed, false, sky, sway);
       }
     } else if (sim.zone === "PARK") {
-      if (item.kind === "a") {
-        drawTreeVariant(
-          ctx,
-          x,
-          baseY,
-          item.side,
-          scale * 1.02,
-          item.variantSeed,
-          item.idx === 0,
-          sky,
-          sway
-        );
+      // 호주 공원: 카나리아 야자수 + 피크닉/벤치 + 공원 가로등 + 풍성한 식물원 나무
+      const parkMod = ((item.variantSeed % 4) + 4) % 4;
+      if (parkMod === 0) {
+        drawParkPalmTree(ctx, x, baseY, item.side, scale * 1.04, sky, sway);
+      } else if (parkMod === 1) {
+        drawTreeVariant(ctx, x, baseY, item.side, scale * 0.98, 1 + (item.idx % 2), false, sky, sway);
+      } else if (parkMod === 2) {
+        // 오른쪽 잔디에 피크닉(왼쪽은 연못), 왼쪽엔 벤치+가로등
+        if (item.side === "right") {
+          drawParkPicnic(ctx, x - 18 * scale, baseY - 6, item.side, scale * 0.92, sky);
+        } else {
+          drawParkBench(ctx, x + 22 * scale, baseY - 4, item.side, scale * 0.88, sky);
+        }
+        drawParkLamp(ctx, x, baseY, scale * 0.86, sky);
       } else {
-        drawParkLamp(ctx, x, baseY, scale * 0.92, sky);
+        drawParkPalmTree(ctx, x, baseY, item.side, scale * 0.92, sky, sway);
       }
     } else if (sim.zone === "EUCALYPTUS") {
-      drawTreeVariant(
+      // 유칼립투스 숲길: 하늘까지 뻗은 마운틴 애쉬 거목 + 나무고사리 + 흰 가이드 포스트
+      drawTallMountainAsh(
         ctx,
         x,
         baseY,
         item.side,
-        scale * 1.12,
-        item.variantSeed % 2, // 숲길은 유칼립투스 & 큰 그늘나무 위주
-        item.side === "left" && item.kind === "a",
+        scale * 1.02,
+        item.idx % 2 === 0,
         sky,
         sway
       );
+      const postX =
+        item.side === "left"
+          ? GAME_CONFIG.width / 2 - lerp(44, 152, p)
+          : GAME_CONFIG.width / 2 + lerp(44, 152, p);
+      drawGuidePost(ctx, postX, baseY - 4, scale * 0.72, sky);
     } else {
-      // DOWNTOWN & ENDLESS: 도심 가로등 + 가로수
+      // DOWNTOWN & ENDLESS: 양옆 빽빽한 호주 도심 빌딩 4종 + 가로등
+      const buildingX = item.side === "left" ? edgeOffset - 8 : GAME_CONFIG.width - edgeOffset + 8;
+      drawCityBuilding(ctx, buildingX, baseY, item.side, scale * 0.92, item.variantSeed, sky);
       if (item.kind === "a") {
-        drawCityStreetlamp(ctx, x, baseY, item.side, scale * 0.98, sky);
-      } else {
-        drawStreetTree(ctx, x, baseY, scale * 1.0, sky, sway);
+        const lampX =
+          item.side === "left"
+            ? GAME_CONFIG.width / 2 - lerp(46, 158, p)
+            : GAME_CONFIG.width / 2 + lerp(46, 158, p);
+        drawCityStreetlamp(ctx, lampX, baseY, item.side, scale * 0.78, sky);
       }
     }
 
@@ -1216,7 +1781,12 @@ function drawBackground(ctx: CanvasRenderingContext2D, sim: SimulationState): Sa
   // 원경 호주 부시랜드 구릉
   drawDistantHills(ctx, horizonY, sky);
 
-  // 잔디 바닥 & 앞으로 흐르는 호주 출근길 자전거 도로
+  // 유칼립투스 숲길 전용: 양옆 높은 원경 숲 벽
+  if (!isReady && sim.zone === "EUCALYPTUS") {
+    drawEucalyptusForestBackdrop(ctx, horizonY, sky);
+  }
+
+  // 잔디/연못/인도 바닥 & 앞으로 흐르는 호주 출근길 자전거 도로
   drawGroundAndPath(ctx, sim, horizonY, sky);
 
   if (isReady) {
@@ -1236,8 +1806,13 @@ function drawBackground(ctx: CanvasRenderingContext2D, sim: SimulationState): Sa
     );
     drawReadyTitleMagpies(ctx, sim, horizonY, sky);
   } else {
-    // 주행 중에는 구간별 호주 출근길 풍경(주택가/공원/유칼립투스 숲길/도심 가로등)이 스쳐 지나감
+    // 주행 중에는 구간별 호주 출근길 풍경이 스쳐 지나감
     drawScrollingRoadsideProps(ctx, sim, horizonY, sky);
+
+    // 도심 출근길: 점수가 오를수록 인도에 출근 보행자 인파가 점점 늘어남
+    if (sim.zone === "DOWNTOWN" || sim.zone === "ENDLESS") {
+      drawDowntownPedestrians(ctx, sim, horizonY, sky);
+    }
   }
 
   return sky;

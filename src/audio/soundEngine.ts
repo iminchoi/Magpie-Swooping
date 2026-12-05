@@ -98,9 +98,15 @@ export class MagpieSoundEngine {
         ]);
         break;
       }
+      case "PUNCH": {
+        // 펀치를 휘두를 때 묵직한 바람 가르는 소리
+        this.playPunchWhoosh(now);
+        break;
+      }
       case "PUNCH_HIT": {
-        // 펀치에 맞아 놀라서 내지르는 짧고 거친 비명
-        this.playHarshMagpieScreech(now, [
+        // 펀치 명중 시 묵직한 타격 임팩트 + 놀란 까치 비명
+        this.playPunchImpact(now);
+        this.playHarshMagpieScreech(now + 0.03, [
           { offset: 0, duration: 0.15, fStart: 2250, fPeak: 2600, fEnd: 740, gain: 0.2 },
         ]);
         break;
@@ -122,12 +128,91 @@ export class MagpieSoundEngine {
         break;
       }
       case "WARN":
-      case "DODGE_COMBO":
-      case "PUNCH": {
+      case "DODGE_COMBO": {
         // 전자 효과음 없음
         break;
       }
     }
+  }
+
+  private playPunchWhoosh(startTime: number): void {
+    if (!this.ctx) return;
+    const duration = 0.11;
+    const bufLen = Math.max(1, Math.floor(this.ctx.sampleRate * duration));
+    const buffer = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(720, startTime);
+    filter.frequency.exponentialRampToValueAtTime(220, startTime + duration);
+    filter.Q.setValueAtTime(1.4, startTime);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.linearRampToValueAtTime(0.18, startTime + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+
+    noise.start(startTime);
+    noise.stop(startTime + duration + 0.01);
+  }
+
+  private playPunchImpact(startTime: number): void {
+    if (!this.ctx) return;
+
+    // 1) 묵직한 저음 타격감 (바디 펀치 덤프)
+    const thudOsc = this.ctx.createOscillator();
+    const thudGain = this.ctx.createGain();
+    thudOsc.type = "sine";
+    thudOsc.frequency.setValueAtTime(175, startTime);
+    thudOsc.frequency.exponentialRampToValueAtTime(46, startTime + 0.12);
+
+    thudGain.gain.setValueAtTime(0.0001, startTime);
+    thudGain.gain.linearRampToValueAtTime(0.32, startTime + 0.008);
+    thudGain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.13);
+
+    thudOsc.connect(thudGain);
+    thudGain.connect(this.ctx.destination);
+    thudOsc.start(startTime);
+    thudOsc.stop(startTime + 0.14);
+
+    // 2) 날카로운 타격 어택 스냅 (노이즈)
+    const snapDur = 0.055;
+    const bufLen = Math.max(1, Math.floor(this.ctx.sampleRate * snapDur));
+    const buffer = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(1900, startTime);
+    filter.frequency.exponentialRampToValueAtTime(620, startTime + snapDur);
+    filter.Q.setValueAtTime(1.2, startTime);
+
+    const snapGain = this.ctx.createGain();
+    snapGain.gain.setValueAtTime(0.24, startTime);
+    snapGain.gain.exponentialRampToValueAtTime(0.0001, startTime + snapDur);
+
+    noise.connect(filter);
+    filter.connect(snapGain);
+    snapGain.connect(this.ctx.destination);
+    noise.start(startTime);
+    noise.stop(startTime + snapDur + 0.01);
   }
 
   private playHarshMagpieScreech(

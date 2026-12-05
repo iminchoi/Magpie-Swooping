@@ -78,7 +78,7 @@ export function MagpieDodgeGame() {
                   className="mt-4 flex w-full max-w-[320px] flex-col gap-2 rounded-xl border border-amber-400/40 bg-slate-900/90 p-3"
                 >
                   <span className="text-xs font-bold text-amber-300">
-                    🎉 TOP 5 기록 달성! 랭킹에 닉네임을 등록하세요
+                    🎉 TOP 5 기록 달성! 랭킹에 닉네임을 등록해보세요!
                   </span>
                   <div className="flex gap-2">
                     <input
@@ -107,7 +107,7 @@ export function MagpieDodgeGame() {
                     </p>
                   )}
                   <p className="text-left text-[11px] leading-snug text-slate-400">
-                    규칙: 2~12자 한글·영문·숫자 / 욕설·비속어·초성(ㅅㅂ 등)·부적절한 표현 금지
+                    2~12자의 한글, 영문, 숫자로 입력!
                   </p>
                 </form>
               )}

@@ -74,6 +74,19 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
     [flushSoundsAndHud]
   );
 
+  const handlePunch = useCallback(() => {
+    soundRef.current.unlock();
+    triggerPunch(simRef.current);
+    flushSoundsAndHud();
+  }, [flushSoundsAndHud]);
+
+  const setMoveInput = useCallback((direction: "left" | "right", pressed: boolean) => {
+    if (pressed) {
+      soundRef.current.unlock();
+    }
+    inputRef.current[direction] = pressed;
+  }, []);
+
   const handleCanvasPointerDown = useCallback(
     (e: PointerEvent<HTMLCanvasElement>) => {
       soundRef.current.unlock();
@@ -176,6 +189,8 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
     startOrRestart,
     toggleMute,
     submitNickname,
+    handlePunch,
+    setMoveInput,
     handleCanvasPointerDown,
   };
 }

@@ -231,14 +231,14 @@ function getDifficultyParams(score: number): DifficultyParams {
   const { park, eucalyptus, downtown, endless } = GAME_CONFIG.zoneThresholds;
 
   if (score < park) {
-    // 0 ~ 1,500점: 집 앞 주택가 (여유로운 워밍업)
+    // 0 ~ 1,500점: 집 앞 주택가 (편안한 입문 워밍업)
     const t = score / park;
     return {
-      speedMult: 0.85 + t * 0.13,
-      spawnInterval: 1.62 - t * 0.18,
-      warnTimer: 0.88 - t * 0.06,
-      singleChance: 0.9,
-      feintChance: 0.1,
+      speedMult: 0.72 + t * 0.12,
+      spawnInterval: 1.88 - t * 0.18,
+      warnTimer: 0.96 - t * 0.06,
+      singleChance: 0.95,
+      feintChance: 0.05,
     };
   }
   if (score < eucalyptus) {

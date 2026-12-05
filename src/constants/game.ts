@@ -23,7 +23,7 @@ export const GAME_CONFIG = {
   pointsPerSecond: 15,
   feintTriggerProgress: 0.55,
   doubleSwoopCoilDuration: 0.24,
-  skyCycleSeconds: 150,
+  skyCycleSeconds: 360,
   officeGoalScore: 10000,
   roadScrollSpeed: 0.95,
   zoneThresholds: {

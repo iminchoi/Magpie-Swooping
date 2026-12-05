@@ -127,11 +127,38 @@ export class MagpieSoundEngine {
         ]);
         break;
       }
+      case "ARRIVED": {
+        this.playArrivalFanfare(now);
+        break;
+      }
       case "WARN":
       case "DODGE_COMBO": {
         // 전자 효과음 없음
         break;
       }
+    }
+  }
+
+  private playArrivalFanfare(startTime: number): void {
+    if (!this.ctx) return;
+    const notes = [
+      { freq: 523.25, offset: 0, duration: 0.14 },
+      { freq: 659.25, offset: 0.11, duration: 0.14 },
+      { freq: 783.99, offset: 0.22, duration: 0.16 },
+      { freq: 1046.5, offset: 0.34, duration: 0.32 },
+    ];
+    for (const n of notes) {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(n.freq, startTime + n.offset);
+      gain.gain.setValueAtTime(0.0001, startTime + n.offset);
+      gain.gain.linearRampToValueAtTime(0.16, startTime + n.offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + n.offset + n.duration);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(startTime + n.offset);
+      osc.stop(startTime + n.offset + n.duration + 0.02);
     }
   }
 

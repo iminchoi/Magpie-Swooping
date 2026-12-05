@@ -24,6 +24,8 @@ export const GAME_CONFIG = {
   feintTriggerProgress: 0.55,
   doubleSwoopCoilDuration: 0.24,
   skyCycleSeconds: 150,
+  officeGoalScore: 10000,
+  roadScrollSpeed: 0.95,
   maxRankings: 5,
   bestScoreStorageKey: "magpie_weave_best_v1",
   rankingStorageKey: "magpie_weave_ranking_v1",

@@ -217,8 +217,90 @@ function drawDistantHills(
   ctx.fill();
 }
 
+function drawOfficeSkyline(
+  ctx: CanvasRenderingContext2D,
+  sim: SimulationState,
+  horizonY: number,
+  sky: SampledSky
+): void {
+  const progress = Math.min(1, sim.score / GAME_CONFIG.officeGoalScore);
+  // 20% 이후부터 지평선 너머로 호주 도심/회사 빌딩 스카이라인이 서서히 다가옴
+  if (progress < 0.2) return;
+
+  const t = Math.min(1, (progress - 0.2) / 0.8);
+  const scale = 0.25 + t * 0.75;
+  const alpha = Math.min(1, t * 1.45);
+  const cx = GAME_CONFIG.width / 2;
+
+  const buildings: Array<{ dx: number; w: number; h: number; shade: [number, number, number]; isMain?: boolean }> = [
+    { dx: -108, w: 26, h: 46, shade: [108, 128, 146] },
+    { dx: -76, w: 32, h: 68, shade: [94, 114, 134] },
+    { dx: -40, w: 28, h: 52, shade: [116, 134, 152] },
+    { dx: -6, w: 40, h: 86, shade: [82, 102, 124], isMain: true },
+    { dx: 40, w: 30, h: 60, shade: [102, 122, 140] },
+    { dx: 74, w: 26, h: 44, shade: [118, 136, 154] },
+  ];
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  for (const b of buildings) {
+    const bw = b.w * scale;
+    const bh = b.h * scale;
+    const bx = cx + b.dx * scale - bw / 2;
+    const by = horizonY - bh + 4;
+
+    ctx.fillStyle = sky.tint(b.shade);
+    ctx.fillRect(bx, by, bw, bh);
+
+    // 빌딩 창문 패턴 (밤에는 따뜻한 사무실 불빛)
+    const cols = b.isMain ? 4 : 3;
+    const rows = Math.max(2, Math.floor(bh / (11 * scale + 3)));
+    const winColor =
+      sky.starAlpha > 0.35
+        ? `rgba(254, 240, 138, ${0.45 + sky.starAlpha * 0.45})`
+        : sky.tint([186, 214, 236], 0.45);
+    ctx.fillStyle = winColor;
+
+    const padX = Math.max(2, bw * 0.14);
+    const gapX = (bw - padX * 2) / cols;
+    const winW = Math.max(1.5, gapX * 0.55);
+    const winH = Math.max(2, 4.2 * scale);
+
+    for (let r = 0; r < rows; r++) {
+      const wy = by + 6 * scale + r * (winH + 3.5 * scale);
+      if (wy + winH > horizonY - 2) break;
+      for (let c = 0; c < cols; c++) {
+        ctx.fillRect(bx + padX + c * gapX, wy, winW, winH);
+      }
+    }
+
+    // 70% 이상 근접 시 메인 회사 옥상에 OFFICE 간판 표시
+    if (b.isMain && t > 0.62) {
+      const signAlpha = Math.min(1, (t - 0.62) / 0.25);
+      ctx.save();
+      ctx.globalAlpha = alpha * signAlpha;
+      const signW = 34 * scale;
+      const signH = 10 * scale;
+      const sx = bx + bw / 2 - signW / 2;
+      const sy = by - signH - 2;
+      ctx.fillStyle = sky.tint([15, 23, 42]);
+      ctx.beginPath();
+      ctx.roundRect(sx, sy, signW, signH, 2.5);
+      ctx.fill();
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = `bold ${Math.max(6, Math.round(7.5 * scale))}px sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("OFFICE", bx + bw / 2, sy + signH / 2 + 0.5);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
 function drawGroundAndPath(
   ctx: CanvasRenderingContext2D,
+  sim: SimulationState,
   horizonY: number,
   sky: SampledSky
 ): void {
@@ -228,11 +310,11 @@ function drawGroundAndPath(
   ctx.fillStyle = groundGrad;
   ctx.fillRect(0, horizonY, GAME_CONFIG.width, GAME_CONFIG.height - horizonY);
 
-  // 호주 공원 사암 산책로 (눈이 편안하도록 부드러운 저대비 톤)
+  // 호주 공원 출근길 자전거 도로 (원근감)
   const cx = GAME_CONFIG.width / 2;
   const pathGrad = ctx.createLinearGradient(0, horizonY, 0, GAME_CONFIG.height);
-  pathGrad.addColorStop(0, sky.tint([206, 184, 144], 0.82));
-  pathGrad.addColorStop(1, sky.tint([176, 146, 104], 0.88));
+  pathGrad.addColorStop(0, sky.tint([202, 182, 146], 0.84));
+  pathGrad.addColorStop(1, sky.tint([172, 144, 106], 0.9));
 
   ctx.fillStyle = pathGrad;
   ctx.beginPath();
@@ -243,6 +325,42 @@ function drawGroundAndPath(
   ctx.quadraticCurveTo(cx - 90, horizonY + 95, cx - 38, horizonY);
   ctx.closePath();
   ctx.fill();
+
+  // 자전거 도로 양옆 옅은 흰색 차선
+  ctx.strokeStyle = sky.tint([248, 250, 252], 0.28);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(cx - 34, horizonY + 2);
+  ctx.quadraticCurveTo(cx - 84, horizonY + 95, cx - 134, GAME_CONFIG.height);
+  ctx.moveTo(cx + 34, horizonY + 2);
+  ctx.quadraticCurveTo(cx + 84, horizonY + 95, cx + 134, GAME_CONFIG.height);
+  ctx.stroke();
+
+  // 앞으로 달리는 속도감을 주는 중앙 자전거 도로 점선 (원근 스크롤)
+  const roadHeight = GAME_CONFIG.height - horizonY;
+  const dashCount = 6;
+  const scrollFrac = sim.roadScroll % 1;
+  ctx.fillStyle = sky.tint([254, 249, 232], 0.5);
+
+  for (let i = 0; i < dashCount; i++) {
+    const t0 = (i + scrollFrac) / dashCount;
+    const t1 = Math.min(1, t0 + 0.085);
+    const p0 = t0 * t0;
+    const p1 = t1 * t1;
+    const y0 = horizonY + p0 * roadHeight;
+    const y1 = horizonY + p1 * roadHeight;
+    if (y1 <= y0 + 1) continue;
+
+    const w0 = 1.4 + p0 * 4.2;
+    const w1 = 1.4 + p1 * 4.2;
+    ctx.beginPath();
+    ctx.moveTo(cx - w0 / 2, y0);
+    ctx.lineTo(cx + w0 / 2, y0);
+    ctx.lineTo(cx + w1 / 2, y1);
+    ctx.lineTo(cx - w1 / 2, y1);
+    ctx.closePath();
+    ctx.fill();
+  }
 }
 
 function drawCanopyBlobs(
@@ -426,6 +544,51 @@ function drawReadyTitleMagpies(
   ctx.restore();
 }
 
+function drawScrollingEucalyptusTrees(
+  ctx: CanvasRenderingContext2D,
+  sim: SimulationState,
+  horizonY: number,
+  sky: SampledSky
+): void {
+  const roadHeight = GAME_CONFIG.height - horizonY;
+  const slots = [
+    { offset: 0.08, side: "left" as const, withNest: true },
+    { offset: 0.26, side: "right" as const, withNest: false },
+    { offset: 0.44, side: "left" as const, withNest: false },
+    { offset: 0.62, side: "right" as const, withNest: false },
+    { offset: 0.8, side: "left" as const, withNest: false },
+    { offset: 0.96, side: "right" as const, withNest: false },
+  ];
+
+  // 원경 -> 근경(t 오름차순)으로 그려 깊이감을 자연스럽게 유지
+  const items = slots
+    .map((slot, idx) => {
+      const t = (slot.offset + sim.roadScroll * 0.34) % 1;
+      return { ...slot, idx, t };
+    })
+    .sort((a, b) => a.t - b.t);
+
+  for (const item of items) {
+    const p = item.t * item.t;
+    const scale = 0.22 + p * 0.94;
+    const baseY = horizonY + 8 + p * (roadHeight + 28);
+    // 지평선 양옆 외곽에서 시작해 화면 바깥쪽 가장자리로 부드럽게 스쳐 지나감
+    const edgeOffset = lerp(142, -26, p);
+    const x = item.side === "left" ? edgeOffset : GAME_CONFIG.width - edgeOffset;
+
+    const fadeIn = Math.min(1, item.t / 0.16);
+    const fadeOut = item.t > 0.9 ? Math.max(0, (1 - item.t) / 0.1) : 1;
+    const alpha = fadeIn * fadeOut;
+    if (alpha <= 0.02) continue;
+
+    const sway = Math.sin(sim.skyTime * 1.2 + item.idx * 1.3) * 1.6;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    drawEucalyptusTree(ctx, x, baseY, item.side, scale, item.withNest, sky, sway);
+    ctx.restore();
+  }
+}
+
 function drawBackground(ctx: CanvasRenderingContext2D, sim: SimulationState): void {
   const horizonY = Math.floor(GAME_CONFIG.height * 0.68);
   const cycle = (sim.skyTime % GAME_CONFIG.skyCycleSeconds) / GAME_CONFIG.skyCycleSeconds;
@@ -517,31 +680,34 @@ function drawBackground(ctx: CanvasRenderingContext2D, sim: SimulationState): vo
     ctx.restore();
   }
 
+  // 원경 호주 도심/회사 스카이라인 (점수가 10,000점에 가까워질수록 커짐)
+  drawOfficeSkyline(ctx, sim, horizonY, sky);
+
   // 원경 호주 부시랜드 구릉
   drawDistantHills(ctx, horizonY, sky);
 
-  // 잔디 바닥 & 호주 공원 사암 산책로
-  drawGroundAndPath(ctx, horizonY, sky);
+  // 잔디 바닥 & 앞으로 흐르는 호주 출근길 자전거 도로
+  drawGroundAndPath(ctx, sim, horizonY, sky);
 
-  // 화면 양쪽 끝을 차분하게 감싸는 유칼립투스 나무 2그루 (왼쪽 위 가지에 까치 둥지)
-  const leftSway = Math.sin(sim.skyTime * 1.2) * 1.8;
-  const rightSway = Math.sin(sim.skyTime * 1.05 + 1.4) * 1.8;
-
-  drawEucalyptusTree(ctx, 4, horizonY + 114, "left", 0.96, true, sky, leftSway);
-  drawEucalyptusTree(
-    ctx,
-    GAME_CONFIG.width - 4,
-    horizonY + 120,
-    "right",
-    0.94,
-    false,
-    sky,
-    rightSway
-  );
-
-  // 타이틀 화면 전용 맥파이 실루엣 (미니멀 시네마틱 톤 유지)
   if (isReady) {
+    // 타이틀 화면은 차분하게 양옆 유칼립투스 2그루 + 맥파이 실루엣 유지
+    const leftSway = Math.sin(sim.skyTime * 1.2) * 1.8;
+    const rightSway = Math.sin(sim.skyTime * 1.05 + 1.4) * 1.8;
+    drawEucalyptusTree(ctx, 4, horizonY + 114, "left", 0.96, true, sky, leftSway);
+    drawEucalyptusTree(
+      ctx,
+      GAME_CONFIG.width - 4,
+      horizonY + 120,
+      "right",
+      0.94,
+      false,
+      sky,
+      rightSway
+    );
     drawReadyTitleMagpies(ctx, sim, horizonY, sky);
+  } else {
+    // 주행 중에는 양옆 유칼립투스 나무들이 앞으로 스쳐 지나감
+    drawScrollingEucalyptusTrees(ctx, sim, horizonY, sky);
   }
 }
 
@@ -549,25 +715,56 @@ function drawPlayer(ctx: CanvasRenderingContext2D, sim: SimulationState): void {
   const { player, punch } = sim;
   const isPunching = punch.activeTimer > 0;
   const punchProgress = isPunching ? 1 - punch.activeTimer / punch.duration : 0;
+  const isCycling = sim.status === "PLAYING";
+  // 페달링 리듬에 맞춘 미세한 상하 바운스 & 조향 기울기
+  const pedalBob = isCycling ? Math.sin(sim.roadScroll * Math.PI * 5.2) * 1.7 : 0;
+  const steerShift = player.weaveAngle * 14;
 
   ctx.save();
-  ctx.translate(player.x, player.y);
+  ctx.translate(player.x, player.y + pedalBob);
+
+  // 자전거 바퀴 바닥 접지 그림자 (기울기 전에 도로 위에 고정)
+  ctx.fillStyle = "rgba(15, 23, 42, 0.24)";
+  ctx.beginPath();
+  ctx.ellipse(steerShift * 0.3, 114 - pedalBob, 26, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+
   ctx.rotate(player.weaveAngle);
 
   if (player.invuln > 0 && Math.floor(player.invuln * 16) % 2 === 0) {
     ctx.globalAlpha = 0.45;
   }
 
-  // 상체 재킷 (어깨 라인 + 칼라/지퍼 디테일)
-  const jacketGrad = ctx.createLinearGradient(0, 18, 0, 115);
+  // 자전거 페달링하는 양쪽 다리/무릎 (재킷 아래 자연스럽게 살짝 보임)
+  const leftKneeY = 86 + (isCycling ? Math.sin(sim.roadScroll * Math.PI * 5.2) * 5 : 0);
+  const rightKneeY = 86 - (isCycling ? Math.sin(sim.roadScroll * Math.PI * 5.2) * 5 : 0);
+  ctx.fillStyle = "#1e293b";
+  ctx.beginPath();
+  ctx.roundRect(-26, 70, 14, leftKneeY - 56, 7);
+  ctx.roundRect(12, 70, 14, rightKneeY - 56, 7);
+  ctx.fill();
+
+  // 상체 재킷 (어깨 라인 + 칼라/지퍼 + 출근 백팩 끈 디테일)
+  const jacketGrad = ctx.createLinearGradient(0, 18, 0, 88);
   jacketGrad.addColorStop(0, "#334155");
   jacketGrad.addColorStop(1, "#0f172a");
   ctx.fillStyle = jacketGrad;
   ctx.beginPath();
-  ctx.roundRect(-40, 20, 80, 96, 24);
+  ctx.roundRect(-36, 20, 72, 66, 20);
   ctx.fill();
   ctx.strokeStyle = "#020617";
   ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // 출근용 백팩 어깨끈
+  ctx.strokeStyle = "#020617";
+  ctx.lineWidth = 5;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(-22, 23);
+  ctx.quadraticCurveTo(-26, 44, -22, 64);
+  ctx.moveTo(22, 23);
+  ctx.quadraticCurveTo(26, 44, 22, 64);
   ctx.stroke();
 
   // 목 & 가슴 깃 포인트
@@ -584,28 +781,97 @@ function drawPlayer(ctx: CanvasRenderingContext2D, sim: SimulationState): void {
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(0, 38);
-  ctx.lineTo(0, 112);
+  ctx.lineTo(0, 82);
   ctx.stroke();
 
-  // 왼팔 (가드 자세)
+  // 자전거 앞바퀴 & 포크 (정면 시점 출근 자전거)
+  const wheelX = steerShift * 0.25;
+  // 타이어
+  ctx.fillStyle = "#0f172a";
+  ctx.beginPath();
+  ctx.roundRect(wheelX - 8, 72, 16, 43, 8);
+  ctx.fill();
+  // 림 & 회전하는 스포크 하이라이트
+  ctx.fillStyle = "#64748b";
+  ctx.beginPath();
+  ctx.roundRect(wheelX - 3.5, 76, 7, 35, 3.5);
+  ctx.fill();
+  const spokeOffset = (sim.roadScroll * 28) % 10;
+  ctx.strokeStyle = "#e2e8f0";
+  ctx.lineWidth = 1.4;
+  for (let sy = 79 + spokeOffset * 0.6; sy < 109; sy += 7.5) {
+    ctx.beginPath();
+    ctx.moveTo(wheelX - 3, sy);
+    ctx.lineTo(wheelX + 3, sy);
+    ctx.stroke();
+  }
+
+  // 앞 포크 (스카이블루 프레임)
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 4.2;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(wheelX - 9, 95);
+  ctx.lineTo(wheelX - 6, 72);
+  ctx.lineTo(0, 66);
+  ctx.lineTo(wheelX + 6, 72);
+  ctx.lineTo(wheelX + 9, 95);
+  ctx.stroke();
+
+  // 핸들바 & 브레이크 레버
+  ctx.strokeStyle = "#cbd5e1";
+  ctx.lineWidth = 4.5;
+  ctx.beginPath();
+  ctx.moveTo(-45, 71);
+  ctx.quadraticCurveTo(-18, 64, 0, 65);
+  ctx.quadraticCurveTo(18, 64, 45, 71);
+  ctx.stroke();
+
+  // 양쪽 고무 그립
+  ctx.strokeStyle = "#0f172a";
+  ctx.lineWidth = 6.5;
+  ctx.beginPath();
+  ctx.moveTo(-47, 72);
+  ctx.lineTo(-33, 69);
+  ctx.moveTo(33, 69);
+  ctx.lineTo(47, 72);
+  ctx.stroke();
+
+  // 자전거 전조등 (어두워지면 부드럽게 빛남)
   ctx.fillStyle = "#1e293b";
   ctx.beginPath();
-  ctx.roundRect(-46, 26, 16, 46, 8);
+  ctx.arc(0, 65, 5.5, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "#fed7aa";
+  ctx.fillStyle = "#fef08a";
   ctx.beginPath();
-  ctx.arc(-38, 72, 8, 0, Math.PI * 2);
+  ctx.arc(0, 65, 3.3, 0, Math.PI * 2);
   ctx.fill();
 
-  // 오른팔 (평소 가드, 펀치 시 위로 뻗음)
+  // 왼팔 (항상 왼쪽 핸들바를 단단히 잡음)
+  ctx.strokeStyle = "#1e293b";
+  ctx.lineWidth = 14;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(-34, 30);
+  ctx.quadraticCurveTo(-44, 50, -39, 70);
+  ctx.stroke();
+  ctx.fillStyle = "#fed7aa";
+  ctx.beginPath();
+  ctx.arc(-39, 70, 7.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 오른팔 (평소 오른쪽 핸들바 파지, 펀치 시 한 손 떼고 위로 뻗음)
   if (!isPunching) {
-    ctx.fillStyle = "#1e293b";
+    ctx.strokeStyle = "#1e293b";
+    ctx.lineWidth = 14;
+    ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.roundRect(30, 26, 16, 46, 8);
-    ctx.fill();
+    ctx.moveTo(34, 30);
+    ctx.quadraticCurveTo(44, 50, 39, 70);
+    ctx.stroke();
     ctx.fillStyle = "#fed7aa";
     ctx.beginPath();
-    ctx.arc(38, 72, 8, 0, Math.PI * 2);
+    ctx.arc(39, 70, 7.2, 0, Math.PI * 2);
     ctx.fill();
   }
 

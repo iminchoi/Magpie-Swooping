@@ -118,12 +118,14 @@ export function createInitialSimulation(
     multiplier: 1,
     elapsed: 0,
     skyTime: 0,
+    roadScroll: 0,
     shake: 0,
     toastText: "",
     toastTimer: 0,
     spawnTimer: 0.6,
     nextMagpieId: 1,
     isNewBest: false,
+    officeArrived: false,
     player: {
       x: GAME_CONFIG.width / 2,
       y: GAME_CONFIG.playerY,
@@ -160,6 +162,15 @@ export function submitRecordNickname(sim: SimulationState, nickname: string): vo
   sim.isNewBest = false;
 }
 
+export function continueAfterArrival(sim: SimulationState): void {
+  if (sim.status !== "ARRIVED") return;
+  sim.status = "PLAYING";
+  sim.magpies = [];
+  sim.spawnTimer = 0.8;
+  sim.player.invuln = 1.0;
+  setToast(sim, "퇴근길 무한 주행 시작!", 1.4);
+}
+
 export function toHudSnapshot(sim: SimulationState, muted: boolean): HudSnapshot {
   return {
     status: sim.status,
@@ -171,6 +182,7 @@ export function toHudSnapshot(sim: SimulationState, muted: boolean): HudSnapshot
     punchCooldown: Number(sim.punch.cooldown.toFixed(1)),
     muted,
     isNewBest: sim.isNewBest,
+    officeArrived: sim.officeArrived,
     rankings: sim.rankings,
   };
 }
@@ -366,6 +378,7 @@ export function stepSimulation(sim: SimulationState, input: InputState, dt: numb
 
   sim.elapsed += dt;
   sim.skyTime += dt;
+  sim.roadScroll += dt * GAME_CONFIG.roadScrollSpeed;
   sim.score += dt * GAME_CONFIG.pointsPerSecond * sim.multiplier;
 
   if (sim.player.invuln > 0) {
@@ -534,5 +547,25 @@ export function stepSimulation(sim: SimulationState, input: InputState, dt: numb
   const currentFloor = Math.floor(sim.score);
   if (currentFloor > sim.bestScore) {
     sim.bestScore = currentFloor;
+  }
+
+  // 10,000점 최초 달성 시 회사 도착 이벤트
+  if (!sim.officeArrived && currentFloor >= GAME_CONFIG.officeGoalScore) {
+    sim.officeArrived = true;
+    sim.status = "ARRIVED";
+    sim.magpies = [];
+    emitSound(sim, "ARRIVED");
+
+    const prevBest = loadBestScore();
+    if (currentFloor > prevBest) {
+      saveBestScore(currentFloor);
+    }
+    const lowestTopScore =
+      sim.rankings.length >= GAME_CONFIG.maxRankings
+        ? sim.rankings[sim.rankings.length - 1].score
+        : 0;
+    if (currentFloor > prevBest || currentFloor > lowestTopScore) {
+      sim.isNewBest = true;
+    }
   }
 }

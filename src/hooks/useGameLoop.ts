@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent, type RefOb
 import { MagpieSoundEngine } from "../audio/soundEngine";
 import { renderSimulation } from "../engine/renderer";
 import {
+  continueAfterArrival,
   createInitialSimulation,
   stepSimulation,
   submitRecordNickname,
@@ -23,6 +24,7 @@ function isSameHud(a: HudSnapshot, b: HudSnapshot): boolean {
     a.punchCooldown === b.punchCooldown &&
     a.muted === b.muted &&
     a.isNewBest === b.isNewBest &&
+    a.officeArrived === b.officeArrived &&
     a.rankings === b.rankings
   );
 }
@@ -64,6 +66,13 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
       nextSim.bestScore = Math.max(nextSim.bestScore, globalTop);
     }
     simRef.current = nextSim;
+    inputRef.current = { left: false, right: false };
+    flushSoundsAndHud();
+  }, [flushSoundsAndHud]);
+
+  const resumeEndless = useCallback(() => {
+    soundRef.current.unlock();
+    continueAfterArrival(simRef.current);
     inputRef.current = { left: false, right: false };
     flushSoundsAndHud();
   }, [flushSoundsAndHud]);
@@ -110,6 +119,9 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
   const handleCanvasPointerDown = useCallback(
     (e: PointerEvent<HTMLCanvasElement>) => {
       soundRef.current.unlock();
+      if (simRef.current.status === "ARRIVED") {
+        return;
+      }
       if (simRef.current.status !== "PLAYING") {
         startOrRestart();
         return;
@@ -167,6 +179,9 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
         toggleMute();
       } else if (e.code === "Space") {
         e.preventDefault();
+        if (simRef.current.status === "ARRIVED") {
+          return;
+        }
         if (simRef.current.status !== "PLAYING") {
           startOrRestart();
         } else {
@@ -244,6 +259,7 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
   return {
     hud,
     startOrRestart,
+    resumeEndless,
     toggleMute,
     submitNickname,
     handleCanvasPointerDown,

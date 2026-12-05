@@ -1,4 +1,4 @@
-export type GameStatus = "READY" | "PLAYING" | "GAMEOVER";
+export type GameStatus = "READY" | "PLAYING" | "ARRIVED" | "GAMEOVER";
 
 export type MagpiePattern = "SINGLE" | "FEINT" | "DOUBLE_SWOOP";
 
@@ -18,6 +18,7 @@ export type SoundEvent =
   | "PUNCH_HIT"
   | "HIT"
   | "GAME_OVER"
+  | "ARRIVED"
   | "CAW";
 
 export interface PlayerState {
@@ -83,6 +84,7 @@ export interface HudSnapshot {
   punchCooldown: number;
   muted: boolean;
   isNewBest: boolean;
+  officeArrived: boolean;
   rankings: RankingEntry[];
 }
 
@@ -95,12 +97,14 @@ export interface SimulationState {
   multiplier: number;
   elapsed: number;
   skyTime: number;
+  roadScroll: number;
   shake: number;
   toastText: string;
   toastTimer: number;
   spawnTimer: number;
   nextMagpieId: number;
   isNewBest: boolean;
+  officeArrived: boolean;
   player: PlayerState;
   punch: PunchState;
   clouds: CloudEntity[];

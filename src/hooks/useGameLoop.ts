@@ -29,6 +29,7 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
   const soundRef = useRef<MagpieSoundEngine>(new MagpieSoundEngine());
   const simRef = useRef<SimulationState>(createInitialSimulation("READY"));
   const inputRef = useRef<InputState>({ left: false, right: false });
+  const pointerStartRef = useRef<{ x: number; y: number; punched: boolean } | null>(null);
   const hudRef = useRef<HudSnapshot>(
     toHudSnapshot(simRef.current, soundRef.current.isMuted())
   );
@@ -74,19 +75,6 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
     [flushSoundsAndHud]
   );
 
-  const handlePunch = useCallback(() => {
-    soundRef.current.unlock();
-    triggerPunch(simRef.current);
-    flushSoundsAndHud();
-  }, [flushSoundsAndHud]);
-
-  const setMoveInput = useCallback((direction: "left" | "right", pressed: boolean) => {
-    if (pressed) {
-      soundRef.current.unlock();
-    }
-    inputRef.current[direction] = pressed;
-  }, []);
-
   const handleCanvasPointerDown = useCallback(
     (e: PointerEvent<HTMLCanvasElement>) => {
       soundRef.current.unlock();
@@ -94,6 +82,8 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
         startOrRestart();
         return;
       }
+
+      pointerStartRef.current = { x: e.clientX, y: e.clientY, punched: false };
 
       const rect = e.currentTarget.getBoundingClientRect();
       const clickX = e.clientX - rect.left;
@@ -106,6 +96,23 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
       }
     },
     [startOrRestart]
+  );
+
+  const handleCanvasPointerMove = useCallback(
+    (e: PointerEvent<HTMLCanvasElement>) => {
+      const start = pointerStartRef.current;
+      if (!start || start.punched || simRef.current.status !== "PLAYING") {
+        return;
+      }
+
+      const dy = e.clientY - start.y;
+      if (Math.abs(dy) >= 28) {
+        start.punched = true;
+        triggerPunch(simRef.current);
+        flushSoundsAndHud();
+      }
+    },
+    [flushSoundsAndHud]
   );
 
   useEffect(() => {
@@ -145,6 +152,7 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
     };
 
     const onPointerUp = () => {
+      pointerStartRef.current = null;
       inputRef.current.left = false;
       inputRef.current.right = false;
     };
@@ -152,11 +160,13 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
 
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
     };
   }, [startOrRestart, toggleMute]);
 
@@ -189,8 +199,7 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
     startOrRestart,
     toggleMute,
     submitNickname,
-    handlePunch,
-    setMoveInput,
     handleCanvasPointerDown,
+    handleCanvasPointerMove,
   };
 }

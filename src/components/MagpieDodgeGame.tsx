@@ -11,12 +11,10 @@ export function MagpieDodgeGame() {
     startOrRestart,
     toggleMute,
     submitNickname,
-    handlePunch,
-    setMoveInput,
     handleCanvasPointerDown,
+    handleCanvasPointerMove,
   } = useGameLoop(canvasRef);
   const [nickname, setNickname] = useState("");
-  const isPunchReady = hud.punchCooldown <= 0;
 
   const handleNicknameSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -36,6 +34,7 @@ export function MagpieDodgeGame() {
             width={GAME_CONFIG.width}
             height={GAME_CONFIG.height}
             onPointerDown={handleCanvasPointerDown}
+            onPointerMove={handleCanvasPointerMove}
             className="block h-[640px] w-full touch-none rounded-[14px] shadow-2xl"
           />
 
@@ -100,54 +99,8 @@ export function MagpieDodgeGame() {
           )}
         </div>
 
-        <div className="mt-3 grid w-full grid-cols-3 gap-2.5 sm:hidden">
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              setMoveInput("left", true);
-            }}
-            onPointerUp={() => setMoveInput("left", false)}
-            onPointerLeave={() => setMoveInput("left", false)}
-            onPointerCancel={() => setMoveInput("left", false)}
-            className="rounded-xl bg-slate-800 py-3.5 text-base font-bold text-slate-100 active:bg-slate-700"
-          >
-            ◀ 왼쪽
-          </button>
-
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              handlePunch();
-            }}
-            disabled={hud.status !== "PLAYING" || !isPunchReady}
-            className={`rounded-xl py-3.5 text-base font-bold transition-colors ${
-              hud.status === "PLAYING" && isPunchReady
-                ? "bg-rose-500 text-white active:bg-rose-400"
-                : "bg-slate-800/70 text-slate-400"
-            }`}
-          >
-            {isPunchReady ? "🥊 펀치" : `${hud.punchCooldown.toFixed(1)}s`}
-          </button>
-
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              setMoveInput("right", true);
-            }}
-            onPointerUp={() => setMoveInput("right", false)}
-            onPointerLeave={() => setMoveInput("right", false)}
-            onPointerCancel={() => setMoveInput("right", false)}
-            className="rounded-xl bg-slate-800 py-3.5 text-base font-bold text-slate-100 active:bg-slate-700"
-          >
-            오른쪽 ▶
-          </button>
-        </div>
-
         <p className="mt-2.5 text-center text-[13px] text-slate-400">
-          조작: ← → 또는 A / D 위빙 · ↑ / W / Space 위쪽 펀치 · M키 음소거
+          조작: ← → / A·D (터치 좌우) 위빙 · ↑ / W / Space (위·아래 스와이프) 펀치 · M키 음소거
         </p>
 
         <RankingBoard rankings={hud.rankings} bestScore={hud.bestScore} />

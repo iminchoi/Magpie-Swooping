@@ -52,16 +52,38 @@ export function MagpieDodgeGame() {
           />
 
           {hud.status === "READY" && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center rounded-[14px] bg-slate-950/70 p-6 text-center">
-              <h2 className="text-3xl font-bold">맥파이 스우핑 회피</h2>
-              <p className="mt-3 text-base text-slate-300">스페이스바 또는 화면 클릭으로 시작</p>
-              <button
-                type="button"
-                onClick={startOrRestart}
-                className="mt-5 rounded-lg bg-sky-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-sky-400"
-              >
-                게임 시작
-              </button>
+            <div
+              className="absolute inset-0 flex flex-col items-center justify-between rounded-[14px] px-6 pt-9 pb-3.5 text-center"
+              style={{
+                background:
+                  "linear-gradient(180deg, rgba(15, 23, 42, 0.28) 0%, rgba(15, 23, 42, 0.08) 34%, rgba(15, 23, 42, 0) 56%, rgba(15, 23, 42, 0.42) 100%)",
+              }}
+            >
+              <div className="flex flex-col items-center">
+                <span className="text-[10px] font-semibold tracking-[0.24em] text-white/75 drop-shadow-[0_1px_4px_rgba(15,23,42,0.4)]">
+                  AUSTRALIAN SPRING SURVIVAL
+                </span>
+                <h2 className="mt-2 whitespace-nowrap text-[34px] leading-none font-black tracking-tight text-white drop-shadow-[0_3px_14px_rgba(15,23,42,0.5)] sm:text-[38px]">
+                  머리 조심하세요
+                </h2>
+                <p className="mt-2 text-[13px] font-semibold tracking-[0.06em] text-white/90 drop-shadow-[0_1px_6px_rgba(15,23,42,0.45)]">
+                  맥파이 스우핑 회피
+                </p>
+                <div className="mt-3 h-[2px] w-8 rounded-full bg-white/65" />
+              </div>
+
+              <div className="flex flex-col items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={startOrRestart}
+                  className="rounded-full bg-white px-8 py-2 text-sm font-extrabold text-slate-950 shadow-[0_8px_22px_rgba(15,23,42,0.38)] transition hover:bg-slate-100 active:scale-95"
+                >
+                  게임 시작
+                </button>
+                <p className="text-[10px] font-semibold tracking-[0.16em] text-white/85 drop-shadow-[0_1px_4px_rgba(15,23,42,0.5)]">
+                  SPACE / CLICK TO START
+                </p>
+              </div>
             </div>
           )}
 

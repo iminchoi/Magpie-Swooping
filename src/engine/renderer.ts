@@ -368,6 +368,64 @@ function drawEucalyptusTree(
   ctx.restore();
 }
 
+function drawReadyTitleMagpies(
+  ctx: CanvasRenderingContext2D,
+  sim: SimulationState,
+  horizonY: number,
+  sky: SampledSky
+): void {
+  const phase = (sim.clouds[0]?.x ?? 0) * 0.04;
+
+  // 1) 오른쪽 유칼립투스 나무 수관 위에서 내려다보는 맥파이 실루엣
+  ctx.save();
+  ctx.translate(GAME_CONFIG.width - 42, horizonY - 122);
+  ctx.fillStyle = sky.tint([15, 23, 42]);
+  // 꼬리
+  ctx.beginPath();
+  ctx.moveTo(6, 2);
+  ctx.lineTo(18, 9);
+  ctx.lineTo(14, 11);
+  ctx.lineTo(4, 5);
+  ctx.closePath();
+  ctx.fill();
+  // 몸통 & 머리 (왼쪽 아래 플레이어를 응시)
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 9.5, 5.5, 0.28, 0, Math.PI * 2);
+  ctx.arc(-8, -5, 4.4, 0, Math.PI * 2);
+  ctx.fill();
+  // 부리
+  ctx.beginPath();
+  ctx.moveTo(-11, -5.5);
+  ctx.lineTo(-16.5, -3.5);
+  ctx.lineTo(-11, -2.5);
+  ctx.closePath();
+  ctx.fill();
+  // 호주까치 특유의 등쪽 흰 깃털 포인트
+  ctx.fillStyle = sky.tint([241, 245, 249], 0.9);
+  ctx.beginPath();
+  ctx.ellipse(1.5, -2.2, 4.5, 2.0, 0.25, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 2) 먼 중상단 하늘을 천천히 활공하는 맥파이 실루엣
+  const glideX = 338 + Math.sin(phase * 0.5) * 14;
+  const glideY = 216 + Math.cos(phase * 0.8) * 4;
+  const wingLift = Math.sin(phase * 1.4) * 2.2;
+
+  ctx.save();
+  ctx.translate(glideX, glideY);
+  ctx.fillStyle = sky.tint([15, 23, 42], 0.82);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(-9, -6 - wingLift, -18, -2 - wingLift * 0.6);
+  ctx.quadraticCurveTo(-8, -1, 0, 2.5);
+  ctx.quadraticCurveTo(8, -1, 18, -2 - wingLift * 0.6);
+  ctx.quadraticCurveTo(9, -6 - wingLift, 0, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawBackground(ctx: CanvasRenderingContext2D, sim: SimulationState): void {
   const horizonY = Math.floor(GAME_CONFIG.height * 0.68);
   const cycle = (sim.skyTime % GAME_CONFIG.skyCycleSeconds) / GAME_CONFIG.skyCycleSeconds;
@@ -441,12 +499,15 @@ function drawBackground(ctx: CanvasRenderingContext2D, sim: SimulationState): vo
     ctx.restore();
   }
 
-  // 움직이는 구름
+  // 움직이는 구름 (타이틀 READY 화면에서는 상단 텍스트와 겹치지 않도록 중간 하늘로 내리고 은은하게 처리)
+  const isReady = sim.status === "READY";
   for (const c of sim.clouds) {
+    const cloudY = isReady ? 196 + (c.y - 60) * 1.05 : c.y;
+    const cloudOpacity = isReady ? c.opacity * 0.55 : c.opacity;
     ctx.save();
-    ctx.translate(c.x, c.y);
+    ctx.translate(c.x, cloudY);
     ctx.scale(c.scale, c.scale);
-    ctx.fillStyle = sky.cloudColor(c.opacity);
+    ctx.fillStyle = sky.cloudColor(cloudOpacity);
     ctx.beginPath();
     ctx.arc(-20, 4, 16, 0, Math.PI * 2);
     ctx.arc(0, -4, 22, 0, Math.PI * 2);
@@ -477,6 +538,11 @@ function drawBackground(ctx: CanvasRenderingContext2D, sim: SimulationState): vo
     sky,
     rightSway
   );
+
+  // 타이틀 화면 전용 맥파이 실루엣 (미니멀 시네마틱 톤 유지)
+  if (isReady) {
+    drawReadyTitleMagpies(ctx, sim, horizonY, sky);
+  }
 }
 
 function drawPlayer(ctx: CanvasRenderingContext2D, sim: SimulationState): void {

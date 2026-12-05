@@ -151,10 +151,6 @@ export function createInitialSimulation(
       radius: GAME_CONFIG.playerRadius,
       invuln: 0,
       weaveAngle: 0,
-      // 타이틀(READY)에서는 뒤돌아 선글라스 정면으로 반겨주고, 시작하면 부드럽게 앞을 보며 출발
-      lookBack: 1,
-      lookBackHold: status === "PLAYING" ? 0.06 : 0,
-      mouthOpen: 0,
     },
     punch: {
       activeTimer: 0,
@@ -174,8 +170,6 @@ export function triggerPunch(sim: SimulationState): void {
   if (sim.punch.cooldown > 0 || sim.punch.activeTimer > 0) return;
   sim.punch.activeTimer = sim.punch.duration;
   sim.punch.cooldown = sim.punch.maxCooldown;
-  // 펀치 지속시간 + 자연스러운 팔로우스루 홀드 동안 고개를 돌려 정면(o 입모양)을 보여줌
-  sim.player.lookBackHold = sim.punch.duration + 0.16;
   emitSound(sim, "PUNCH");
 }
 
@@ -456,10 +450,6 @@ export function stepSimulation(sim: SimulationState, input: InputState, dt: numb
   }
 
   if (sim.status !== "PLAYING") {
-    // 대기(READY) 및 회사 도착(ARRIVED) 시 부드럽게 뒤돌아 카메라를 바라봄
-    const targetLook = sim.status === "READY" || sim.status === "ARRIVED" ? 1 : 0;
-    sim.player.lookBack += (targetLook - sim.player.lookBack) * (1 - Math.exp(-9 * dt));
-    sim.player.mouthOpen += (0 - sim.player.mouthOpen) * (1 - Math.exp(-12 * dt));
     return;
   }
 
@@ -477,18 +467,6 @@ export function stepSimulation(sim: SimulationState, input: InputState, dt: numb
   if (sim.punch.cooldown > 0) {
     sim.punch.cooldown = Math.max(0, sim.punch.cooldown - dt);
   }
-  if (sim.player.lookBackHold > 0) {
-    sim.player.lookBackHold = Math.max(0, sim.player.lookBackHold - dt);
-  }
-
-  // 사람처럼 자연스러운 고개·상체 회전 보간 (펀치 시 빠르게 뒤돌고, 끝난 뒤 부드럽게 정면 복귀)
-  const wantLookBack = sim.punch.activeTimer > 0 || sim.player.lookBackHold > 0;
-  const turnSpeed = wantLookBack ? 26 : 8.5;
-  sim.player.lookBack += ((wantLookBack ? 1 : 0) - sim.player.lookBack) * (1 - Math.exp(-turnSpeed * dt));
-
-  const wantMouthOpen = sim.punch.activeTimer > 0 || sim.player.lookBackHold > 0.06;
-  const mouthSpeed = wantMouthOpen ? 24 : 11;
-  sim.player.mouthOpen += ((wantMouthOpen ? 1 : 0) - sim.player.mouthOpen) * (1 - Math.exp(-mouthSpeed * dt));
 
   // 좌우 위빙 가속 및 감속
   if (input.left && !input.right) {

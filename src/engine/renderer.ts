@@ -502,10 +502,10 @@ function drawGroundAndPath(
   ctx.quadraticCurveTo(cx + 84, horizonY + 95, cx + 134, GAME_CONFIG.height);
   ctx.stroke();
 
-  // 앞으로 달리는 속도감을 주는 중앙 도로 점선 (원근 스크롤)
+  // 선두 카메라(정면 라이더) 시점: 중앙 도로 점선이 아래 -> 지평선으로 멀어지며 전진감 표현
   const roadHeight = GAME_CONFIG.height - horizonY;
   const dashCount = 6;
-  const scrollFrac = sim.roadScroll % 1;
+  const scrollFrac = (1 - (sim.roadScroll % 1)) % 1;
   ctx.fillStyle =
     sim.zone === "DOWNTOWN" || sim.zone === "ENDLESS"
       ? sky.tint([250, 204, 21], dashAlpha)
@@ -1517,8 +1517,9 @@ function drawDowntownPedestrians(
   const items: Array<{ t: number; idx: number; side: "left" | "right"; lane: number }> = [];
   for (let i = 0; i < activeCount; i++) {
     const offset = (i * 0.137 + 0.05) % 1;
-    // 보행자는 자전거보다 약간 느리게 스쳐 지나감
-    const t = (offset + sim.roadScroll * 0.29) % 1;
+    // 선두 카메라 시점: 보행자들이 근경에서 지평선(뒤쪽)으로 멀어짐
+    const raw = offset - sim.roadScroll * 0.29;
+    const t = raw - Math.floor(raw);
     items.push({
       t,
       idx: i,
@@ -1605,13 +1606,13 @@ function drawScrollingRoadsideProps(
     { offset: 0.93, side: "right" as const, kind: "b" as const },
   ];
 
-  // 원경 -> 근경(t 오름차순)으로 그려 깊이감을 자연스럽게 유지
+  // 선두 카메라 시점: 풍경이 근경(t=1) -> 지평선(t=0)으로 멀어지며, 원경->근경 순으로 정렬해 그리기
   const items = slots
     .map((slot, idx) => {
-      const raw = slot.offset + sim.roadScroll * 0.34;
+      const raw = slot.offset - sim.roadScroll * 0.34;
       const cycleIdx = Math.floor(raw);
       const t = raw - cycleIdx;
-      return { ...slot, idx, t, variantSeed: cycleIdx * 3 + idx };
+      return { ...slot, idx, t, variantSeed: Math.abs(cycleIdx) * 3 + idx };
     })
     .sort((a, b) => a.t - b.t);
 
@@ -1840,25 +1841,10 @@ function drawPlayer(ctx: CanvasRenderingContext2D, sim: SimulationState, sky: Sa
   ctx.save();
   ctx.translate(player.x, player.y + pedalBob);
 
-  // 노을/밤에는 자전거 앞쪽 도로 위로 은은한 전조등 빛 원뿔 투사
-  if (sky.nightGlow > 0.15) {
-    const beamGrad = ctx.createLinearGradient(0, 20, steerShift * 1.6, -48);
-    beamGrad.addColorStop(0, `rgba(254, 249, 195, ${0.28 * sky.nightGlow})`);
-    beamGrad.addColorStop(1, "rgba(254, 249, 195, 0)");
-    ctx.fillStyle = beamGrad;
-    ctx.beginPath();
-    ctx.moveTo(-10, 26);
-    ctx.lineTo(10, 26);
-    ctx.lineTo(42 + steerShift * 1.6, -44);
-    ctx.lineTo(-42 + steerShift * 1.6, -44);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  // 자전거 뒷바퀴 바닥 접지 그림자 (기울기 전에 도로 위에 고정)
-  ctx.fillStyle = "rgba(15, 23, 42, 0.26)";
+  // 자전거 앞바퀴 바닥 접지 그림자 (기울기 전에 도로 위에 고정)
+  ctx.fillStyle = "rgba(15, 23, 42, 0.24)";
   ctx.beginPath();
-  ctx.ellipse(steerShift * 0.25, 114 - pedalBob, 24, 6.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(steerShift * 0.3, 114 - pedalBob, 25, 6.8, 0, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.rotate(player.weaveAngle);
@@ -1867,77 +1853,57 @@ function drawPlayer(ctx: CanvasRenderingContext2D, sim: SimulationState, sky: Sa
     ctx.globalAlpha = 0.45;
   }
 
-  // 1) 앞쪽 핸들바 (뒷모습 기준 어깨 양옆 앞으로 뻗어나옴)
-  ctx.strokeStyle = "#94a3b8";
-  ctx.lineWidth = 4.2;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(-46 + steerShift * 0.2, 46);
-  ctx.lineTo(46 + steerShift * 0.2, 46);
-  ctx.stroke();
-
-  // 양쪽 고무 그립
-  ctx.strokeStyle = "#0f172a";
-  ctx.lineWidth = 6.2;
-  ctx.beginPath();
-  ctx.moveTo(-49 + steerShift * 0.2, 46);
-  ctx.lineTo(-35 + steerShift * 0.2, 46);
-  ctx.moveTo(35 + steerShift * 0.2, 46);
-  ctx.lineTo(49 + steerShift * 0.2, 46);
-  ctx.stroke();
-
-  // 사람처럼 자연스러운 고개·상체 회전 보간값 (0: 앞을 보고 주행, 1: 오른어깨 너머로 뒤돌아 정면)
-  const rawTurn = Math.max(0, Math.min(1, player.lookBack));
-  const turn = rawTurn * rawTurn * (3 - 2 * rawTurn); // smoothstep
-  const frontVis = Math.max(0, Math.min(1, (turn - 0.36) / 0.64));
-  const backVis = Math.max(0, Math.min(1, (0.56 - turn) / 0.56));
-  const mouthOpen = Math.max(0, Math.min(1, player.mouthOpen));
-
-  // 2) 양팔 (왼팔은 항상 핸들바 파지, 오른팔은 펀치 후 자연스럽게 핸들바로 복귀)
-  ctx.strokeStyle = "#1e293b";
-  ctx.lineWidth = 13;
-  ctx.beginPath();
-  ctx.moveTo(-30 - turn * 2, 30);
-  ctx.quadraticCurveTo(-40, 38, -40 + steerShift * 0.2, 46);
-  ctx.stroke();
-  ctx.fillStyle = "#334155";
-  ctx.beginPath();
-  ctx.arc(-40 + steerShift * 0.2, 46, 5.5, 0, Math.PI * 2);
-  ctx.fill();
-
-  if (!isPunching) {
-    // 펀치 직후 팔로우스루 구간에서는 오른손이 핸들로 자연스럽게 내려옴
-    const handReturnY = lerp(46, 36, turn * (sim.status === "PLAYING" ? 0.65 : 0.2));
-    const handReturnX = lerp(40 + steerShift * 0.2, 36, turn * 0.35);
-    ctx.strokeStyle = "#1e293b";
-    ctx.lineWidth = 13;
-    ctx.beginPath();
-    ctx.moveTo(30, 30 - turn * 2);
-    ctx.quadraticCurveTo(40, 36, handReturnX, handReturnY);
-    ctx.stroke();
-    ctx.fillStyle = frontVis > 0.4 ? "#fed7aa" : "#334155";
-    ctx.beginPath();
-    ctx.arc(handReturnX, handReturnY, 5.8, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // 3) 페달링하는 양쪽 다리 (좌우 교차 움직임)
-  const leftLegExtend = isCycling ? Math.sin(pedalPhase) * 6 : 0;
-  const rightLegExtend = isCycling ? -Math.sin(pedalPhase) * 6 : 0;
+  // 페달링하는 양쪽 다리/무릎 (재킷 아래 자연스럽게 교차 움직임)
+  const leftKneeY = 86 + (isCycling ? Math.sin(pedalPhase) * 5.5 : 0);
+  const rightKneeY = 86 - (isCycling ? Math.sin(pedalPhase) * 5.5 : 0);
   ctx.fillStyle = "#1e293b";
   ctx.beginPath();
-  ctx.roundRect(-24, 68, 12, 26 + leftLegExtend, 6);
-  ctx.roundRect(12, 68, 12, 26 + rightLegExtend, 6);
-  ctx.fill();
-  // 운동화 뒤꿈치
-  ctx.fillStyle = "#e2e8f0";
-  ctx.beginPath();
-  ctx.roundRect(-24, 89 + leftLegExtend, 12, 7, 3);
-  ctx.roundRect(12, 89 + rightLegExtend, 12, 7, 3);
+  ctx.roundRect(-26, 70, 14, leftKneeY - 56, 7);
+  ctx.roundRect(12, 70, 14, rightKneeY - 56, 7);
   ctx.fill();
 
-  // 4) 자전거 뒷바퀴 + 스카이블루 리어 포크 + 안장 + 빨간 후미등
-  const wheelX = -steerShift * 0.12;
+  // 상체 재킷 (어깨 라인 + 칼라/지퍼 + 출근 백팩 어깨끈)
+  const jacketGrad = ctx.createLinearGradient(0, 18, 0, 88);
+  jacketGrad.addColorStop(0, "#334155");
+  jacketGrad.addColorStop(1, "#0f172a");
+  ctx.fillStyle = jacketGrad;
+  ctx.beginPath();
+  ctx.roundRect(-36, 20, 72, 66, 20);
+  ctx.fill();
+  ctx.strokeStyle = "#020617";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // 출근용 백팩 어깨끈
+  ctx.strokeStyle = "#020617";
+  ctx.lineWidth = 5;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(-22, 23);
+  ctx.quadraticCurveTo(-26, 44, -22, 64);
+  ctx.moveTo(22, 23);
+  ctx.quadraticCurveTo(26, 44, 22, 64);
+  ctx.stroke();
+
+  // 목 & 가슴 깃 포인트
+  ctx.fillStyle = "#38bdf8";
+  ctx.beginPath();
+  ctx.moveTo(-14, 21);
+  ctx.lineTo(0, 38);
+  ctx.lineTo(14, 21);
+  ctx.closePath();
+  ctx.fill();
+
+  // 중앙 지퍼 라인
+  ctx.strokeStyle = "#94a3b8";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, 38);
+  ctx.lineTo(0, 82);
+  ctx.stroke();
+
+  // 자전거 앞바퀴 & 포크 (선두 고프로 정면 시점)
+  const wheelX = steerShift * 0.25;
   // 타이어
   ctx.fillStyle = "#0f172a";
   ctx.beginPath();
@@ -1946,298 +1912,176 @@ function drawPlayer(ctx: CanvasRenderingContext2D, sim: SimulationState, sky: Sa
   // 림 & 회전하는 스포크 하이라이트
   ctx.fillStyle = "#64748b";
   ctx.beginPath();
-  ctx.roundRect(wheelX - 3.2, 76, 6.4, 35, 3);
+  ctx.roundRect(wheelX - 3.5, 76, 7, 35, 3.5);
   ctx.fill();
   const spokeOffset = (sim.roadScroll * 28) % 10;
   ctx.strokeStyle = "#e2e8f0";
-  ctx.lineWidth = 1.3;
+  ctx.lineWidth = 1.4;
   for (let sy = 79 + spokeOffset * 0.6; sy < 109; sy += 7.5) {
     ctx.beginPath();
-    ctx.moveTo(wheelX - 2.8, sy);
-    ctx.lineTo(wheelX + 2.8, sy);
+    ctx.moveTo(wheelX - 3, sy);
+    ctx.lineTo(wheelX + 3, sy);
     ctx.stroke();
   }
 
-  // 스카이블루 리어 스테이(프레임)
+  // 앞 포크 (스카이블루 프레임)
   ctx.strokeStyle = "#38bdf8";
-  ctx.lineWidth = 3.8;
+  ctx.lineWidth = 4.2;
+  ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.moveTo(wheelX - 8, 96);
-  ctx.lineTo(0, 72);
-  ctx.lineTo(wheelX + 8, 96);
+  ctx.moveTo(wheelX - 9, 95);
+  ctx.lineTo(wheelX - 6, 72);
+  ctx.lineTo(0, 66);
+  ctx.lineTo(wheelX + 6, 72);
+  ctx.lineTo(wheelX + 9, 95);
   ctx.stroke();
 
-  // 안장 뒷모습
-  ctx.fillStyle = "#0f172a";
+  // 핸들바 & 브레이크 레버
+  ctx.strokeStyle = "#cbd5e1";
+  ctx.lineWidth = 4.5;
   ctx.beginPath();
-  ctx.ellipse(0, 71, 13, 6.5, 0, 0, Math.PI * 2);
+  ctx.moveTo(-45, 71);
+  ctx.quadraticCurveTo(-18, 64, 0, 65);
+  ctx.quadraticCurveTo(18, 64, 45, 71);
+  ctx.stroke();
+
+  // 양쪽 고무 그립
+  ctx.strokeStyle = "#0f172a";
+  ctx.lineWidth = 6.5;
+  ctx.beginPath();
+  ctx.moveTo(-47, 72);
+  ctx.lineTo(-33, 69);
+  ctx.moveTo(33, 69);
+  ctx.lineTo(47, 72);
+  ctx.stroke();
+
+  // 자전거 전조등 (노을/밤에는 은은하게 빛나는 헤드라이트 후광)
+  if (sky.nightGlow > 0.15) {
+    const glow = ctx.createRadialGradient(0, 65, 2, 0, 65, 26);
+    glow.addColorStop(0, `rgba(254, 249, 195, ${0.65 * sky.nightGlow})`);
+    glow.addColorStop(1, "rgba(254, 249, 195, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 65, 26, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = "#1e293b";
+  ctx.beginPath();
+  ctx.arc(0, 65, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#fef08a";
+  ctx.beginPath();
+  ctx.arc(0, 65, 3.3, 0, Math.PI * 2);
   ctx.fill();
 
-  // 빨간 후미등 (노을/밤에는 선명하게 빛나는 안전등)
-  const tailGlow = 0.25 + sky.nightGlow * 0.65;
-  ctx.fillStyle = `rgba(239, 68, 68, ${tailGlow * 0.45})`;
+  // 왼팔 (항상 왼쪽 핸들바를 단단히 잡음)
+  ctx.strokeStyle = "#1e293b";
+  ctx.lineWidth = 14;
+  ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.arc(0, 75, 9 + sky.nightGlow * 6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#ef4444";
+  ctx.moveTo(-34, 30);
+  ctx.quadraticCurveTo(-44, 50, -39, 70);
+  ctx.stroke();
+  ctx.fillStyle = "#fed7aa";
   ctx.beginPath();
-  ctx.roundRect(-4.5, 72.5, 9, 4.5, 2);
-  ctx.fill();
-  ctx.fillStyle = "#fecaca";
-  ctx.beginPath();
-  ctx.arc(0, 74.7, 1.8, 0, Math.PI * 2);
+  ctx.arc(-39, 70, 7.2, 0, Math.PI * 2);
   ctx.fill();
 
-  // 5) 상체 재킷 (고개 돌릴 때 어깨·가슴이 오른편으로 살짝 비틀리는 3D 입체감)
-  const jacketGrad = ctx.createLinearGradient(0, 18, 0, 76);
-  jacketGrad.addColorStop(0, "#334155");
-  jacketGrad.addColorStop(1, "#0f172a");
-  ctx.fillStyle = jacketGrad;
+  // 오른팔 (평소 오른쪽 핸들바 파지, 펀치 시 한 손 떼고 위로 뻗음)
+  if (!isPunching) {
+    ctx.strokeStyle = "#1e293b";
+    ctx.lineWidth = 14;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(34, 30);
+    ctx.quadraticCurveTo(44, 50, 39, 70);
+    ctx.stroke();
+    ctx.fillStyle = "#fed7aa";
+    ctx.beginPath();
+    ctx.arc(39, 70, 7.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 목 그림자
+  ctx.fillStyle = "#fdba74";
   ctx.beginPath();
-  ctx.roundRect(-34, 20, 68, 54, 18);
+  ctx.roundRect(-9, 13, 18, 14, 6);
   ctx.fill();
-  ctx.strokeStyle = "#020617";
+
+  // 귀 (앞모습 좌우)
+  ctx.fillStyle = "#fdba74";
+  ctx.beginPath();
+  ctx.arc(-22, 1, 5, 0, Math.PI * 2);
+  ctx.arc(22, 1, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 얼굴
+  ctx.fillStyle = "#fed7aa";
+  ctx.beginPath();
+  ctx.arc(0, 0, 22, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#c2410c";
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  // 입 (결연한 표정 -> 펀치 시 시그니처 'o' 입모양!)
+  ctx.strokeStyle = "#7c2d12";
   ctx.lineWidth = 2;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  if (isPunching) {
+    ctx.arc(0, 12, 4, 0, Math.PI * 2);
+  } else {
+    ctx.moveTo(-5, 12);
+    ctx.lineTo(5, 11);
+  }
   ctx.stroke();
 
-  // 상체가 돌아갈 때 오른편에서 스카이블루 칼라 & 지퍼가 자연스럽게 드러남
-  if (frontVis > 0.05) {
-    ctx.save();
-    ctx.globalAlpha *= frontVis;
-    const collarX = lerp(22, 6, frontVis);
-    ctx.fillStyle = "#38bdf8";
-    ctx.beginPath();
-    ctx.moveTo(collarX - 10 * frontVis, 21);
-    ctx.lineTo(collarX, 34);
-    ctx.lineTo(collarX + 10 * frontVis, 21);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.strokeStyle = "#94a3b8";
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(collarX, 34);
-    ctx.lineTo(collarX, 70);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // 6) 출근용 백팩 (몸을 비틀면 왼쪽 어깨 쪽으로 자연스럽게 밀리며 원근 축소됨)
-  const packW = lerp(44, 22, turn);
-  const packCenterX = -turn * 17;
-  const packLeft = packCenterX - packW / 2;
-  const packGrad = ctx.createLinearGradient(0, 22, 0, 70);
-  packGrad.addColorStop(0, "#1e293b");
-  packGrad.addColorStop(1, "#0f172a");
-  ctx.fillStyle = packGrad;
-  ctx.beginPath();
-  ctx.roundRect(packLeft, 23, packW, 46, Math.min(12, packW * 0.4));
-  ctx.fill();
-  ctx.strokeStyle = "#475569";
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-
-  if (packW > 26) {
-    // 백팩 상단 포켓 라인 & 손잡이
-    ctx.strokeStyle = "#64748b";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(packLeft + 6, 39);
-    ctx.lineTo(packLeft + packW - 6, 39);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(packCenterX, 23, Math.min(6, packW * 0.16), Math.PI, 0);
-    ctx.stroke();
-  }
-
-  // 백팩 하단 형광 반사띠
-  ctx.fillStyle = sky.nightGlow > 0.25 ? "#38bdf8" : "#94a3b8";
-  ctx.beginPath();
-  ctx.roundRect(packLeft + 5, 57, Math.max(8, packW - 10), 3.8, 2);
-  ctx.fill();
-
-  // 7) 목 & 자연스럽게 회전하는 머리 (어깨 너머로 휙 돌아보는 인체 동작)
-  ctx.save();
-  ctx.translate(turn * 2, -turn * 1.5);
-  ctx.rotate(-turn * 0.11);
-
-  // 목
-  ctx.fillStyle = "#fdba74";
-  ctx.beginPath();
-  ctx.roundRect(-9, 10, 18, 13, 5);
-  ctx.fill();
-
-  // 양쪽 귀 (회전에 맞춰 좌우 비대칭 원근 이동)
-  ctx.fillStyle = "#fdba74";
-  ctx.beginPath();
-  ctx.arc(-21 + turn * 2, 1, 4.6, 0, Math.PI * 2);
-  ctx.arc(21 - turn * 1, 1, 4.6, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 머리 베이스 구체 (뒷모습 머리카락 -> 돌아볼 때 얼굴 피부로 자연스럽게 전환)
-  ctx.fillStyle = frontVis > 0.1 ? "#fed7aa" : "#1e293b";
-  ctx.beginPath();
-  ctx.arc(0, 0, 22, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 뒷모습 머리카락이 왼쪽으로 스르륵 넘어가며 얼굴이 오른쪽에서 드러남
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(0, 0, 22, 0, Math.PI * 2);
-  ctx.clip();
-
-  // 뒷모습 머리카락이 고개 회전에 맞춰 왼쪽 뒤통수 쪽으로 자연스럽게 물러남
-  const hairEdgeX = lerp(24, -23, frontVis);
-  if (hairEdgeX > -22) {
-    ctx.fillStyle = "#1e293b";
-    ctx.fillRect(-24, -22, hairEdgeX + 24, 46);
-  }
-
-  // 정면 얼굴 디테일 (선글라스 + 펀치 시 'o' 입모양 — 오른쪽에서 입체적으로 회전해 들어옴)
-  if (frontVis > 0.04) {
-    const faceOffsetX = (1 - frontVis) * 20;
-    const faceScaleX = 0.28 + frontVis * 0.72;
-    ctx.save();
-    ctx.translate(faceOffsetX, 0);
-    ctx.scale(faceScaleX, 1);
-
-    // 입 (평소 결연한 일자 -> 펀치 시 킥 포인트인 동그란 'o' 입모양으로 부드럽게 벌어짐!)
-    if (mouthOpen > 0.14) {
-      const rx = 2.6 + mouthOpen * 2.2;
-      const ry = 1.8 + mouthOpen * 3.6;
-      ctx.fillStyle = "#451a03";
-      ctx.beginPath();
-      ctx.ellipse(0, 12, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#7c2d12";
-      ctx.lineWidth = 1.8;
-      ctx.stroke();
-    } else {
-      ctx.strokeStyle = "#7c2d12";
-      ctx.lineWidth = 2;
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.moveTo(-5, 12);
-      ctx.lineTo(5, 11);
-      ctx.stroke();
-    }
-
-    // 시그니처 스포츠 선글라스 + 하늘빛 렌즈 반사광
-    ctx.fillStyle = "#0f172a";
-    ctx.beginPath();
-    ctx.roundRect(-19, -6, 17, 9, 3);
-    ctx.roundRect(2, -6, 17, 9, 3);
-    ctx.fill();
-    ctx.fillRect(-3, -4, 6, 3);
-
-    ctx.strokeStyle = "rgba(186, 230, 253, 0.75)";
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(-15, -4);
-    ctx.lineTo(-11, 1);
-    ctx.moveTo(6, -4);
-    ctx.lineTo(10, 1);
-    ctx.stroke();
-
-    ctx.restore();
-  }
-  ctx.restore();
-
-  // 얼굴 외곽선 (정면 전환 시 선명하게)
-  if (frontVis > 0.15) {
-    ctx.strokeStyle = `rgba(194, 65, 12, ${frontVis * 0.85})`;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(0, 0, 22, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  // 8) 흰색 자전거 헬멧 (뒷모습 에어로 쉘 <-> 정면 돔 연속 회전)
-  const helmetGrad = ctx.createLinearGradient(-16, -28, 16, 10);
+  // 흰색 헬멧 (입체 하이라이트 + 통풍구)
+  const helmetGrad = ctx.createLinearGradient(-16, -28, 16, 0);
   helmetGrad.addColorStop(0, "#ffffff");
   helmetGrad.addColorStop(0.65, "#f1f5f9");
   helmetGrad.addColorStop(1, "#cbd5e1");
   ctx.fillStyle = helmetGrad;
+  ctx.beginPath();
+  ctx.ellipse(0, -6, 25, 21, 0, Math.PI, 0);
+  ctx.closePath();
+  ctx.fill();
   ctx.strokeStyle = "#0f172a";
   ctx.lineWidth = 2.2;
-
-  if (frontVis < 0.5) {
-    // 뒷모습~측면 헬멧 외형 (얼굴이 드러나기 전까지 뒤통수를 감쌈)
-    const backBottomY = lerp(15, -5, frontVis * 2);
-    ctx.beginPath();
-    ctx.ellipse(0, -6, 24.5, 20.5, 0, Math.PI, 0);
-    ctx.quadraticCurveTo(24.5, backBottomY, 0, backBottomY);
-    ctx.quadraticCurveTo(-24.5, backBottomY, -24.5, -6);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  } else {
-    // 정면 헬멧 돔 (얼굴·선글라스가 깔끔하게 드러남)
-    ctx.beginPath();
-    ctx.ellipse(0, -6, 25, 21, 0, Math.PI, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  }
-
-  // 헬멧 뒷면 디테일 (고개 돌릴 때 왼쪽으로 자연스럽게 회전하며 퇴장)
-  if (backVis > 0.04) {
-    ctx.save();
-    ctx.globalAlpha *= backVis;
-    ctx.translate(-turn * 20, 0);
-    ctx.scale(Math.max(0.15, backVis), 1);
-
-    ctx.fillStyle = "#334155";
-    ctx.beginPath();
-    ctx.ellipse(0, 8, 17, 6, 0, 0, Math.PI);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = "#38bdf8";
-    ctx.beginPath();
-    ctx.roundRect(-2.5, -24, 5, 25, 2.5);
-    ctx.fill();
-
-    ctx.strokeStyle = "#475569";
-    ctx.lineWidth = 3;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(-13, -18);
-    ctx.quadraticCurveTo(-16, -12, -13, -6);
-    ctx.moveTo(13, -18);
-    ctx.quadraticCurveTo(16, -12, 13, -6);
-    ctx.stroke();
-
-    ctx.fillStyle = sky.nightGlow > 0.2 ? "#f87171" : "#ef4444";
-    ctx.beginPath();
-    ctx.roundRect(-4.5, 8.5, 9, 3, 1.5);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  // 헬멧 정면 디테일 (통풍구 2개 — 오른쪽에서 회전하며 등장)
-  if (frontVis > 0.1) {
-    ctx.save();
-    ctx.globalAlpha *= frontVis;
-    ctx.translate((1 - frontVis) * 16, 0);
-    ctx.scale(0.35 + frontVis * 0.65, 1);
-
-    ctx.fillStyle = "#334155";
-    ctx.beginPath();
-    ctx.roundRect(-10, -23, 5, 9, 2);
-    ctx.roundRect(5, -23, 5, 9, 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  // 헬멧 광택 하이라이트
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.88)";
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.arc(-6, -11, 12, Math.PI * 1.15, Math.PI * 1.55);
   ctx.stroke();
 
-  ctx.restore(); // 머리 회전 transform 종료
+  // 헬멧 통풍구 디테일
+  ctx.fillStyle = "#334155";
+  ctx.beginPath();
+  ctx.roundRect(-10, -23, 5, 9, 2);
+  ctx.roundRect(5, -23, 5, 9, 2);
+  ctx.fill();
+
+  // 헬멧 광택 하이라이트
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(-6, -12, 12, Math.PI * 1.15, Math.PI * 1.55);
+  ctx.stroke();
+
+  // 선글라스 (앞모습 스포츠 고글형 + 반사광)
+  ctx.fillStyle = "#0f172a";
+  ctx.beginPath();
+  ctx.roundRect(-19, -6, 17, 9, 3);
+  ctx.roundRect(2, -6, 17, 9, 3);
+  ctx.fill();
+  ctx.fillRect(-3, -4, 6, 3);
+
+  // 선글라스 렌즈 반사광
+  ctx.strokeStyle = "rgba(186, 230, 253, 0.7)";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(-15, -4);
+  ctx.lineTo(-11, 1);
+  ctx.moveTo(6, -4);
+  ctx.lineTo(10, 1);
+  ctx.stroke();
 
   // 위쪽 펀치 리디자인 (어깨에서 뻗어 나가는 팔 + 복싱 글러브 + 충격파)
   if (isPunching) {

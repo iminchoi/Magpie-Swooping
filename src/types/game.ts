@@ -30,9 +30,6 @@ export interface PlayerState {
   radius: number;
   invuln: number;
   weaveAngle: number;
-  lookBack: number;
-  lookBackHold: number;
-  mouthOpen: number;
 }
 
 export interface PunchState {

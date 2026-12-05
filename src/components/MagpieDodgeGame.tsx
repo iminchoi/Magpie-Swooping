@@ -128,7 +128,7 @@ export function MagpieDodgeGame() {
           조작: ← → / A·D (터치 좌우) 위빙 · ↑ / W / Space (위·아래 스와이프) 펀치 · M키 음소거
         </p>
 
-        <RankingBoard rankings={hud.rankings} bestScore={hud.bestScore} />
+        <RankingBoard rankings={hud.rankings} />
       </div>
     </div>
   );

@@ -2,19 +2,15 @@ import type { RankingEntry } from "../types/game";
 
 interface RankingBoardProps {
   rankings: RankingEntry[];
-  bestScore: number;
 }
 
 const MEDALS = ["🥇", "🥈", "🥉"];
 
-export function RankingBoard({ rankings, bestScore }: RankingBoardProps) {
+export function RankingBoard({ rankings }: RankingBoardProps) {
   return (
     <aside className="mt-5 w-full max-w-[480px] rounded-[14px] border border-slate-800 bg-slate-900/80 p-4 text-slate-50 shadow-xl lg:absolute lg:top-0 lg:left-full lg:mt-0 lg:ml-6 lg:w-[240px]">
       <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
         <h2 className="text-base font-bold text-amber-300">최고 기록 TOP 5</h2>
-        <span className="rounded bg-slate-800 px-2 py-0.5 text-xs font-semibold text-sky-400">
-          BEST {bestScore}
-        </span>
       </div>
 
       {rankings.length === 0 ? (

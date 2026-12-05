@@ -7,8 +7,9 @@
 
 ### [▶ 지금 바로 플레이하기 (https://magpie-swooping.vercel.app/)](https://magpie-swooping.vercel.app/)
 
-<!-- 게임 플레이 스크린샷 또는 GIF를 아래에 추가하세요 -->
-<!-- ![머리 조심하세요 플레이 화면](./docs/gameplay.gif) -->
+| 오프닝 화면 | 초반 출근길 플레이 | 10,000점 회사 도착 |
+| :---: | :---: | :---: |
+| ![오프닝 화면](./docs/opening.png) | ![초반 출근길 플레이](./docs/gameplay.png) | ![회사 도착 엔딩](./docs/arrived.png) |
 
 ---
 

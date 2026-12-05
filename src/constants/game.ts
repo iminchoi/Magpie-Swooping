@@ -23,6 +23,9 @@ export const GAME_CONFIG = {
   pointsPerSecond: 15,
   feintTriggerProgress: 0.55,
   doubleSwoopCoilDuration: 0.24,
+  skyCycleSeconds: 56,
+  maxRankings: 8,
   bestScoreStorageKey: "magpie_weave_best_v1",
+  rankingStorageKey: "magpie_weave_ranking_v1",
   muteStorageKey: "magpie_weave_muted_v1",
 } as const;

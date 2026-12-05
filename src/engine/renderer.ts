@@ -1,13 +1,243 @@
 import { GAME_CONFIG } from "../constants/game";
 import type { MagpieEntity, SimulationState } from "../types/game";
 
-function drawBackground(ctx: CanvasRenderingContext2D): void {
-  ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
-  ctx.beginPath();
-  ctx.arc(105, 110, 26, 0, Math.PI * 2);
-  ctx.arc(130, 115, 20, 0, Math.PI * 2);
-  ctx.arc(365, 140, 28, 0, Math.PI * 2);
-  ctx.fill();
+interface SkyStop {
+  t: number;
+  top: [number, number, number];
+  bottom: [number, number, number];
+  groundTop: [number, number, number];
+  groundBottom: [number, number, number];
+  cloudTint: [number, number, number];
+  starAlpha: number;
+}
+
+const SKY_STOPS: SkyStop[] = [
+  {
+    t: 0.0, // 맑은 아침/낮
+    top: [2, 132, 199],
+    bottom: [186, 230, 253],
+    groundTop: [77, 124, 15],
+    groundBottom: [54, 83, 20],
+    cloudTint: [255, 255, 255],
+    starAlpha: 0,
+  },
+  {
+    t: 0.24, // 노랗게 물드는 오후
+    top: [14, 165, 233],
+    bottom: [254, 240, 138],
+    groundTop: [101, 163, 13],
+    groundBottom: [63, 98, 18],
+    cloudTint: [254, 249, 195],
+    starAlpha: 0,
+  },
+  {
+    t: 0.42, // 붉게 타는 저녁 노을
+    top: [124, 45, 18],
+    bottom: [244, 63, 94],
+    groundTop: [63, 98, 18],
+    groundBottom: [28, 45, 16],
+    cloudTint: [253, 186, 116],
+    starAlpha: 0.15,
+  },
+  {
+    t: 0.54, // 황혼
+    top: [30, 27, 75],
+    bottom: [157, 23, 77],
+    groundTop: [36, 58, 22],
+    groundBottom: [18, 30, 14],
+    cloudTint: [203, 213, 225],
+    starAlpha: 0.55,
+  },
+  {
+    t: 0.65, // 깊은 밤
+    top: [2, 6, 23],
+    bottom: [15, 23, 42],
+    groundTop: [22, 42, 18],
+    groundBottom: [10, 22, 12],
+    cloudTint: [100, 116, 139],
+    starAlpha: 1,
+  },
+  {
+    t: 0.8, // 밤 후반
+    top: [3, 10, 32],
+    bottom: [30, 41, 59],
+    groundTop: [24, 46, 20],
+    groundBottom: [12, 24, 12],
+    cloudTint: [148, 163, 184],
+    starAlpha: 0.9,
+  },
+  {
+    t: 0.91, // 새벽 동틀 무렵
+    top: [30, 58, 138],
+    bottom: [253, 186, 116],
+    groundTop: [63, 98, 18],
+    groundBottom: [36, 60, 18],
+    cloudTint: [254, 215, 170],
+    starAlpha: 0.2,
+  },
+  {
+    t: 1.0, // 다시 아침
+    top: [2, 132, 199],
+    bottom: [186, 230, 253],
+    groundTop: [77, 124, 15],
+    groundBottom: [54, 83, 20],
+    cloudTint: [255, 255, 255],
+    starAlpha: 0,
+  },
+];
+
+const STARS = [
+  { x: 42, y: 36, r: 1.4, phase: 0.2 },
+  { x: 96, y: 82, r: 1.8, phase: 1.4 },
+  { x: 152, y: 44, r: 1.2, phase: 2.6 },
+  { x: 210, y: 98, r: 1.6, phase: 0.8 },
+  { x: 268, y: 32, r: 1.9, phase: 3.1 },
+  { x: 325, y: 74, r: 1.3, phase: 1.9 },
+  { x: 382, y: 42, r: 1.7, phase: 4.2 },
+  { x: 438, y: 88, r: 1.5, phase: 2.1 },
+  { x: 70, y: 148, r: 1.2, phase: 3.7 },
+  { x: 175, y: 162, r: 1.4, phase: 0.5 },
+  { x: 302, y: 138, r: 1.5, phase: 2.9 },
+  { x: 420, y: 156, r: 1.3, phase: 1.1 },
+];
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function lerpRgb(
+  c1: [number, number, number],
+  c2: [number, number, number],
+  t: number
+): string {
+  const r = Math.round(lerp(c1[0], c2[0], t));
+  const g = Math.round(lerp(c1[1], c2[1], t));
+  const b = Math.round(lerp(c1[2], c2[2], t));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+function sampleSky(cycle: number) {
+  let prev = SKY_STOPS[0];
+  let next = SKY_STOPS[SKY_STOPS.length - 1];
+  for (let i = 0; i < SKY_STOPS.length - 1; i++) {
+    if (cycle >= SKY_STOPS[i].t && cycle <= SKY_STOPS[i + 1].t) {
+      prev = SKY_STOPS[i];
+      next = SKY_STOPS[i + 1];
+      break;
+    }
+  }
+  const span = Math.max(0.0001, next.t - prev.t);
+  const localT = (cycle - prev.t) / span;
+
+  return {
+    top: lerpRgb(prev.top, next.top, localT),
+    bottom: lerpRgb(prev.bottom, next.bottom, localT),
+    groundTop: lerpRgb(prev.groundTop, next.groundTop, localT),
+    groundBottom: lerpRgb(prev.groundBottom, next.groundBottom, localT),
+    cloudColor: (alpha: number) => {
+      const r = Math.round(lerp(prev.cloudTint[0], next.cloudTint[0], localT));
+      const g = Math.round(lerp(prev.cloudTint[1], next.cloudTint[1], localT));
+      const b = Math.round(lerp(prev.cloudTint[2], next.cloudTint[2], localT));
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    },
+    starAlpha: lerp(prev.starAlpha, next.starAlpha, localT),
+  };
+}
+
+function drawBackground(ctx: CanvasRenderingContext2D, sim: SimulationState): void {
+  const horizonY = Math.floor(GAME_CONFIG.height * 0.68);
+  const cycle = (sim.skyTime % GAME_CONFIG.skyCycleSeconds) / GAME_CONFIG.skyCycleSeconds;
+  const sky = sampleSky(cycle);
+
+  // 하늘 그라데이션
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+  skyGrad.addColorStop(0, sky.top);
+  skyGrad.addColorStop(1, sky.bottom);
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, GAME_CONFIG.width, horizonY);
+
+  // 밤하늘 별 반짝임
+  if (sky.starAlpha > 0.02) {
+    for (const s of STARS) {
+      const twinkle = 0.55 + 0.45 * Math.sin(sim.skyTime * 2.6 + s.phase);
+      ctx.fillStyle = `rgba(248, 250, 252, ${sky.starAlpha * twinkle})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // 태양 (낮 ~ 노을: cycle 0.0 ~ 0.48)
+  if (cycle < 0.48) {
+    const sunProg = cycle / 0.48;
+    const sunX = 70 + sunProg * (GAME_CONFIG.width - 140);
+    const sunY = 210 - Math.sin(sunProg * Math.PI) * 145;
+    const sunColor = cycle > 0.28 ? "rgba(251, 146, 60, 0.92)" : "rgba(254, 240, 138, 0.92)";
+    const haloColor = cycle > 0.28 ? "rgba(244, 63, 94, 0.25)" : "rgba(254, 240, 138, 0.25)";
+
+    ctx.fillStyle = haloColor;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 36, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = sunColor;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 22, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 달 (밤 ~ 새벽: cycle 0.52 ~ 0.94)
+  if (cycle >= 0.52 && cycle <= 0.94) {
+    const moonProg = (cycle - 0.52) / 0.42;
+    const moonX = 80 + moonProg * (GAME_CONFIG.width - 160);
+    const moonY = 205 - Math.sin(moonProg * Math.PI) * 135;
+    const moonAlpha = Math.sin(moonProg * Math.PI);
+
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, moonAlpha * 1.4);
+
+    ctx.fillStyle = "rgba(226, 232, 240, 0.2)";
+    ctx.beginPath();
+    ctx.arc(moonX, moonY, 34, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#fef9c3";
+    ctx.beginPath();
+    ctx.arc(moonX, moonY, 20, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 달 분화구 디테일
+    ctx.fillStyle = "rgba(202, 138, 4, 0.22)";
+    ctx.beginPath();
+    ctx.arc(moonX - 6, moonY - 4, 4, 0, Math.PI * 2);
+    ctx.arc(moonX + 6, moonY + 5, 3, 0, Math.PI * 2);
+    ctx.arc(moonX + 3, moonY - 8, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  // 움직이는 구름
+  for (const c of sim.clouds) {
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.scale(c.scale, c.scale);
+    ctx.fillStyle = sky.cloudColor(c.opacity);
+    ctx.beginPath();
+    ctx.arc(-20, 4, 16, 0, Math.PI * 2);
+    ctx.arc(0, -4, 22, 0, Math.PI * 2);
+    ctx.arc(22, 2, 17, 0, Math.PI * 2);
+    ctx.arc(38, 6, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 잔디 바닥 (하늘 밝기에 맞춰 자연스럽게 어두워짐)
+  const groundGrad = ctx.createLinearGradient(0, horizonY, 0, GAME_CONFIG.height);
+  groundGrad.addColorStop(0, sky.groundTop);
+  groundGrad.addColorStop(1, sky.groundBottom);
+  ctx.fillStyle = groundGrad;
+  ctx.fillRect(0, horizonY, GAME_CONFIG.width, GAME_CONFIG.height - horizonY);
 }
 
 function drawPlayer(ctx: CanvasRenderingContext2D, sim: SimulationState): void {
@@ -316,7 +546,7 @@ export function renderSimulation(ctx: CanvasRenderingContext2D, sim: SimulationS
   }
 
   ctx.clearRect(0, 0, GAME_CONFIG.width, GAME_CONFIG.height);
-  drawBackground(ctx);
+  drawBackground(ctx, sim);
   drawPlayer(ctx, sim);
 
   for (const magpie of sim.magpies) {

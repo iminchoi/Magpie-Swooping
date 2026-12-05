@@ -8,35 +8,43 @@ interface SkyStop {
   groundTop: [number, number, number];
   groundBottom: [number, number, number];
   cloudTint: [number, number, number];
+  ambientRgb: [number, number, number];
+  ambientStrength: number;
   starAlpha: number;
 }
 
 const SKY_STOPS: SkyStop[] = [
   {
-    t: 0.0, // 맑은 아침/낮
-    top: [2, 132, 199],
-    bottom: [186, 230, 253],
-    groundTop: [77, 124, 15],
-    groundBottom: [54, 83, 20],
+    t: 0.0, // 화창한 호주 봄 아침/낮 (8~10월)
+    top: [14, 145, 224],
+    bottom: [196, 238, 253],
+    groundTop: [108, 168, 36],
+    groundBottom: [64, 108, 24],
     cloudTint: [255, 255, 255],
+    ambientRgb: [255, 250, 230],
+    ambientStrength: 0.04,
     starAlpha: 0,
   },
   {
-    t: 0.24, // 노랗게 물드는 오후
-    top: [14, 165, 233],
-    bottom: [254, 240, 138],
-    groundTop: [101, 163, 13],
-    groundBottom: [63, 98, 18],
+    t: 0.24, // 따스한 봄 햇살 오후
+    top: [26, 168, 232],
+    bottom: [254, 243, 165],
+    groundTop: [124, 178, 32],
+    groundBottom: [72, 114, 24],
     cloudTint: [254, 249, 195],
+    ambientRgb: [253, 224, 130],
+    ambientStrength: 0.14,
     starAlpha: 0,
   },
   {
-    t: 0.42, // 붉게 타는 저녁 노을
+    t: 0.42, // 붉게 물드는 호주 노을
     top: [124, 45, 18],
     bottom: [244, 63, 94],
-    groundTop: [63, 98, 18],
-    groundBottom: [28, 45, 16],
+    groundTop: [74, 104, 24],
+    groundBottom: [34, 52, 18],
     cloudTint: [253, 186, 116],
+    ambientRgb: [234, 88, 12],
+    ambientStrength: 0.42,
     starAlpha: 0.15,
   },
   {
@@ -46,6 +54,8 @@ const SKY_STOPS: SkyStop[] = [
     groundTop: [36, 58, 22],
     groundBottom: [18, 30, 14],
     cloudTint: [203, 213, 225],
+    ambientRgb: [30, 27, 75],
+    ambientStrength: 0.62,
     starAlpha: 0.55,
   },
   {
@@ -55,6 +65,8 @@ const SKY_STOPS: SkyStop[] = [
     groundTop: [22, 42, 18],
     groundBottom: [10, 22, 12],
     cloudTint: [100, 116, 139],
+    ambientRgb: [10, 18, 38],
+    ambientStrength: 0.76,
     starAlpha: 1,
   },
   {
@@ -64,24 +76,30 @@ const SKY_STOPS: SkyStop[] = [
     groundTop: [24, 46, 20],
     groundBottom: [12, 24, 12],
     cloudTint: [148, 163, 184],
+    ambientRgb: [15, 25, 48],
+    ambientStrength: 0.72,
     starAlpha: 0.9,
   },
   {
     t: 0.91, // 새벽 동틀 무렵
     top: [30, 58, 138],
     bottom: [253, 186, 116],
-    groundTop: [63, 98, 18],
-    groundBottom: [36, 60, 18],
+    groundTop: [72, 112, 28],
+    groundBottom: [40, 66, 20],
     cloudTint: [254, 215, 170],
+    ambientRgb: [251, 146, 60],
+    ambientStrength: 0.28,
     starAlpha: 0.2,
   },
   {
     t: 1.0, // 다시 아침
-    top: [2, 132, 199],
-    bottom: [186, 230, 253],
-    groundTop: [77, 124, 15],
-    groundBottom: [54, 83, 20],
+    top: [14, 145, 224],
+    bottom: [196, 238, 253],
+    groundTop: [108, 168, 36],
+    groundBottom: [64, 108, 24],
     cloudTint: [255, 255, 255],
+    ambientRgb: [255, 250, 230],
+    ambientStrength: 0.04,
     starAlpha: 0,
   },
 ];
@@ -116,7 +134,17 @@ function lerpRgb(
   return `rgb(${r}, ${g}, ${b})`;
 }
 
-function sampleSky(cycle: number) {
+interface SampledSky {
+  top: string;
+  bottom: string;
+  groundTop: string;
+  groundBottom: string;
+  cloudColor: (alpha: number) => string;
+  tint: (baseRgb: [number, number, number], alpha?: number) => string;
+  starAlpha: number;
+}
+
+function sampleSky(cycle: number): SampledSky {
   let prev = SKY_STOPS[0];
   let next = SKY_STOPS[SKY_STOPS.length - 1];
   for (let i = 0; i < SKY_STOPS.length - 1; i++) {
@@ -128,6 +156,12 @@ function sampleSky(cycle: number) {
   }
   const span = Math.max(0.0001, next.t - prev.t);
   const localT = (cycle - prev.t) / span;
+  const ambientRgb: [number, number, number] = [
+    lerp(prev.ambientRgb[0], next.ambientRgb[0], localT),
+    lerp(prev.ambientRgb[1], next.ambientRgb[1], localT),
+    lerp(prev.ambientRgb[2], next.ambientRgb[2], localT),
+  ];
+  const ambientStrength = lerp(prev.ambientStrength, next.ambientStrength, localT);
 
   return {
     top: lerpRgb(prev.top, next.top, localT),
@@ -140,8 +174,368 @@ function sampleSky(cycle: number) {
       const b = Math.round(lerp(prev.cloudTint[2], next.cloudTint[2], localT));
       return `rgba(${r}, ${g}, ${b}, ${alpha})`;
     },
+    tint: (baseRgb: [number, number, number], alpha = 1) => {
+      const r = Math.round(lerp(baseRgb[0], ambientRgb[0], ambientStrength));
+      const g = Math.round(lerp(baseRgb[1], ambientRgb[1], ambientStrength));
+      const b = Math.round(lerp(baseRgb[2], ambientRgb[2], ambientStrength));
+      return alpha >= 1 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    },
     starAlpha: lerp(prev.starAlpha, next.starAlpha, localT),
   };
+}
+
+const SPRING_WILDFLOWERS: Array<{ x: number; y: number; r: number; isWhite: boolean }> = [
+  { x: 26, y: 472, r: 2.3, isWhite: false },
+  { x: 52, y: 506, r: 2.0, isWhite: true },
+  { x: 88, y: 462, r: 1.9, isWhite: false },
+  { x: 112, y: 534, r: 2.4, isWhite: false },
+  { x: 42, y: 576, r: 2.6, isWhite: true },
+  { x: 76, y: 604, r: 2.5, isWhite: false },
+  { x: 116, y: 590, r: 2.1, isWhite: true },
+  { x: 368, y: 468, r: 2.0, isWhite: false },
+  { x: 404, y: 518, r: 2.4, isWhite: true },
+  { x: 446, y: 474, r: 2.1, isWhite: false },
+  { x: 356, y: 584, r: 2.4, isWhite: false },
+  { x: 416, y: 602, r: 2.6, isWhite: true },
+  { x: 452, y: 562, r: 2.2, isWhite: false },
+];
+
+const SPRING_PETALS = Array.from({ length: 16 }, (_, idx) => ({
+  baseX: (idx * 37 + 19) % GAME_CONFIG.width,
+  baseY: (idx * 53 + 29) % 420,
+  speedX: 10 + (idx % 4) * 4,
+  speedY: 14 + (idx % 3) * 6,
+  size: 1.9 + (idx % 3) * 0.7,
+  phase: idx * 0.9,
+  isJacaranda: idx % 3 === 1,
+}));
+
+function drawDistantHills(
+  ctx: CanvasRenderingContext2D,
+  horizonY: number,
+  sky: SampledSky
+): void {
+  // 원경 호주 부시랜드 구릉
+  ctx.fillStyle = sky.tint([114, 154, 134]);
+  ctx.beginPath();
+  ctx.moveTo(0, horizonY);
+  ctx.quadraticCurveTo(95, horizonY - 42, 210, horizonY - 18);
+  ctx.quadraticCurveTo(340, horizonY + 4, 480, horizonY - 34);
+  ctx.lineTo(GAME_CONFIG.width, horizonY);
+  ctx.closePath();
+  ctx.fill();
+
+  // 중경 유칼립투스 숲 능선
+  ctx.fillStyle = sky.tint([74, 118, 66]);
+  ctx.beginPath();
+  ctx.moveTo(0, horizonY);
+  ctx.quadraticCurveTo(75, horizonY - 26, 165, horizonY - 10);
+  ctx.quadraticCurveTo(275, horizonY - 24, 385, horizonY - 8);
+  ctx.quadraticCurveTo(440, horizonY - 2, 480, horizonY - 18);
+  ctx.lineTo(GAME_CONFIG.width, horizonY);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawGroundAndPath(
+  ctx: CanvasRenderingContext2D,
+  horizonY: number,
+  sky: SampledSky
+): void {
+  const groundGrad = ctx.createLinearGradient(0, horizonY, 0, GAME_CONFIG.height);
+  groundGrad.addColorStop(0, sky.groundTop);
+  groundGrad.addColorStop(1, sky.groundBottom);
+  ctx.fillStyle = groundGrad;
+  ctx.fillRect(0, horizonY, GAME_CONFIG.width, GAME_CONFIG.height - horizonY);
+
+  // 호주 공원 특유의 따뜻한 사암/황토빛 산책로 (원근감)
+  const cx = GAME_CONFIG.width / 2;
+  const pathGrad = ctx.createLinearGradient(0, horizonY, 0, GAME_CONFIG.height);
+  pathGrad.addColorStop(0, sky.tint([212, 184, 138]));
+  pathGrad.addColorStop(1, sky.tint([178, 142, 96]));
+
+  ctx.fillStyle = pathGrad;
+  ctx.beginPath();
+  ctx.moveTo(cx - 42, horizonY);
+  ctx.lineTo(cx + 42, horizonY);
+  ctx.quadraticCurveTo(cx + 96, horizonY + 95, cx + 146, GAME_CONFIG.height);
+  ctx.lineTo(cx - 146, GAME_CONFIG.height);
+  ctx.quadraticCurveTo(cx - 96, horizonY + 95, cx - 42, horizonY);
+  ctx.closePath();
+  ctx.fill();
+
+  // 산책로 가장자리 경계선
+  ctx.strokeStyle = sky.tint([138, 110, 68], 0.55);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(cx - 42, horizonY);
+  ctx.quadraticCurveTo(cx - 96, horizonY + 95, cx - 146, GAME_CONFIG.height);
+  ctx.moveTo(cx + 42, horizonY);
+  ctx.quadraticCurveTo(cx + 96, horizonY + 95, cx + 146, GAME_CONFIG.height);
+  ctx.stroke();
+
+  // 봄 야생화 (골든 와틀 & 데이지)
+  for (const flower of SPRING_WILDFLOWERS) {
+    ctx.fillStyle = flower.isWhite
+      ? sky.tint([254, 249, 224])
+      : sky.tint([250, 204, 21]);
+    ctx.beginPath();
+    ctx.arc(flower.x, flower.y, flower.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawMagpieSign(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  sky: SampledSky
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+
+  // 나무 기둥
+  ctx.fillStyle = sky.tint([120, 82, 48]);
+  ctx.fillRect(-2.5, 0, 5, 34);
+
+  // 호주 맥파이 주의 노란 마름모 표지판
+  ctx.save();
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = sky.tint([250, 204, 21]);
+  ctx.strokeStyle = sky.tint([24, 24, 27]);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(-12, -12, 24, 24, 3);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  // 표지판 안 작은 스우핑 까치 실루엣
+  ctx.fillStyle = sky.tint([15, 23, 42]);
+  ctx.beginPath();
+  ctx.moveTo(-7, -2);
+  ctx.quadraticCurveTo(0, -6, 7, -1);
+  ctx.lineTo(1, 4);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawCanopyBlobs(
+  ctx: CanvasRenderingContext2D,
+  blobs: Array<{ dx: number; dy: number; rx: number; ry: number; color: [number, number, number] }>,
+  sky: SampledSky,
+  sway: number
+): void {
+  for (const b of blobs) {
+    ctx.fillStyle = sky.tint(b.color);
+    ctx.beginPath();
+    ctx.ellipse(b.dx + sway, b.dy, b.rx, b.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawGoldenWattle(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  baseY: number,
+  scale: number,
+  sky: SampledSky,
+  sway: number
+): void {
+  ctx.save();
+  ctx.translate(x, baseY);
+  ctx.scale(scale, scale);
+
+  // 줄기
+  ctx.strokeStyle = sky.tint([112, 76, 48]);
+  ctx.lineWidth = 7;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(-3, -36, 2 + sway * 0.3, -70);
+  ctx.moveTo(0, -28);
+  ctx.quadraticCurveTo(14, -48, 22 + sway * 0.4, -64);
+  ctx.stroke();
+
+  // 올리브-그린 잎사귀
+  drawCanopyBlobs(
+    ctx,
+    [
+      { dx: -16, dy: -74, rx: 24, ry: 18, color: [88, 126, 46] },
+      { dx: 18, dy: -70, rx: 22, ry: 17, color: [101, 144, 52] },
+      { dx: 2, dy: -90, rx: 26, ry: 20, color: [112, 158, 56] },
+    ],
+    sky,
+    sway * 0.6
+  );
+
+  // 호주 봄의 상징 골든 와틀 노란 꽃송이
+  const blooms = [
+    [-22, -80, 7],
+    [-8, -98, 8],
+    [10, -96, 7.5],
+    [24, -76, 7],
+    [-4, -74, 8.5],
+    [16, -62, 6.5],
+    [-26, -64, 6],
+  ];
+  for (const [bx, by, r] of blooms) {
+    ctx.fillStyle = sky.tint([250, 204, 21]);
+    ctx.beginPath();
+    ctx.arc(bx + sway * 0.75, by, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = sky.tint([254, 240, 138]);
+    ctx.beginPath();
+    ctx.arc(bx - 1.5 + sway * 0.75, by - 1.5, r * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function drawJacarandaTree(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  baseY: number,
+  scale: number,
+  sky: SampledSky,
+  sway: number
+): void {
+  ctx.save();
+  ctx.translate(x, baseY);
+  ctx.scale(scale, scale);
+
+  // 줄기
+  ctx.strokeStyle = sky.tint([94, 72, 58]);
+  ctx.lineWidth = 8;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(4, -40, -2 + sway * 0.3, -82);
+  ctx.moveTo(0, -34);
+  ctx.quadraticCurveTo(-18, -56, -24 + sway * 0.4, -72);
+  ctx.stroke();
+
+  // 잎 & 보라색 자카란다 꽃구름 (10월 호주 봄)
+  drawCanopyBlobs(
+    ctx,
+    [
+      { dx: -22, dy: -82, rx: 28, ry: 20, color: [124, 96, 198] },
+      { dx: 18, dy: -78, rx: 26, ry: 19, color: [139, 92, 246] },
+      { dx: -4, dy: -102, rx: 30, ry: 22, color: [167, 139, 250] },
+      { dx: 12, dy: -94, rx: 20, ry: 15, color: [196, 181, 253] },
+      { dx: -16, dy: -92, rx: 16, ry: 12, color: [196, 181, 253] },
+    ],
+    sky,
+    sway * 0.65
+  );
+
+  ctx.restore();
+}
+
+function drawEucalyptusTree(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  baseY: number,
+  side: "left" | "right",
+  scale: number,
+  withNest: boolean,
+  sky: SampledSky,
+  sway: number
+): void {
+  const dir = side === "left" ? 1 : -1;
+  ctx.save();
+  ctx.translate(x, baseY);
+  ctx.scale(scale * dir, scale);
+
+  // 유칼립투스(검트리) 특유의 밝은 회백색 나무껍질
+  ctx.fillStyle = sky.tint([214, 208, 196]);
+  ctx.beginPath();
+  ctx.moveTo(-14, 16);
+  ctx.quadraticCurveTo(-8, -90, -4 + sway * 0.15, -240);
+  ctx.lineTo(14 + sway * 0.15, -240);
+  ctx.quadraticCurveTo(10, -90, 20, 16);
+  ctx.closePath();
+  ctx.fill();
+
+  // 나무껍질 음영 & 벗겨진 결 디테일
+  ctx.strokeStyle = sky.tint([154, 146, 134]);
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(4, -18);
+  ctx.quadraticCurveTo(2, -72, 6, -128);
+  ctx.moveTo(-2, -145);
+  ctx.quadraticCurveTo(1, -184, 3, -220);
+  ctx.stroke();
+
+  // 안쪽으로 뻗은 가지
+  ctx.strokeStyle = sky.tint([196, 188, 174]);
+  ctx.lineWidth = 8;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(6, -155);
+  ctx.quadraticCurveTo(28, -190, 56 + sway * 0.4, -222);
+  ctx.moveTo(4, -210);
+  ctx.quadraticCurveTo(22, -244, 42 + sway * 0.5, -274);
+  ctx.stroke();
+
+  // 까치 둥지 (번식기 현실 고증 포인트)
+  if (withNest) {
+    const nx = 34 + sway * 0.35;
+    const ny = -205;
+    ctx.fillStyle = sky.tint([120, 53, 15]);
+    ctx.beginPath();
+    ctx.ellipse(nx, ny, 16, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = sky.tint([146, 64, 14]);
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(nx - 14, ny - 2);
+    ctx.lineTo(nx + 13, ny + 3);
+    ctx.moveTo(nx - 10, ny + 3);
+    ctx.lineTo(nx + 15, ny - 3);
+    ctx.stroke();
+  }
+
+  // 은록색 유칼립투스 잎 수관
+  drawCanopyBlobs(
+    ctx,
+    [
+      { dx: 12, dy: -264, rx: 46, ry: 30, color: [68, 114, 72] },
+      { dx: 48, dy: -232, rx: 36, ry: 24, color: [84, 134, 86] },
+      { dx: 34, dy: -282, rx: 38, ry: 26, color: [104, 154, 102] },
+      { dx: 6, dy: -222, rx: 34, ry: 22, color: [92, 142, 92] },
+      { dx: 54, dy: -268, rx: 28, ry: 20, color: [122, 170, 118] },
+    ],
+    sky,
+    sway * 0.7
+  );
+
+  ctx.restore();
+}
+
+function drawSpringPetals(
+  ctx: CanvasRenderingContext2D,
+  sim: SimulationState,
+  sky: SampledSky
+): void {
+  const petalAlpha = Math.max(0, 0.75 - sky.starAlpha * 0.65);
+  if (petalAlpha <= 0.05) return;
+
+  for (const p of SPRING_PETALS) {
+    const x =
+      (p.baseX + sim.skyTime * p.speedX + Math.sin(sim.skyTime * 1.6 + p.phase) * 14) %
+      GAME_CONFIG.width;
+    const y = (p.baseY + sim.skyTime * p.speedY) % (GAME_CONFIG.height - 60);
+    ctx.fillStyle = p.isJacaranda
+      ? sky.tint([196, 181, 253], petalAlpha)
+      : sky.tint([253, 224, 71], petalAlpha);
+    ctx.beginPath();
+    ctx.ellipse(x, y, p.size, p.size * 0.65, sim.skyTime + p.phase, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 function drawBackground(ctx: CanvasRenderingContext2D, sim: SimulationState): void {
@@ -232,12 +626,39 @@ function drawBackground(ctx: CanvasRenderingContext2D, sim: SimulationState): vo
     ctx.restore();
   }
 
-  // 잔디 바닥 (하늘 밝기에 맞춰 자연스럽게 어두워짐)
-  const groundGrad = ctx.createLinearGradient(0, horizonY, 0, GAME_CONFIG.height);
-  groundGrad.addColorStop(0, sky.groundTop);
-  groundGrad.addColorStop(1, sky.groundBottom);
-  ctx.fillStyle = groundGrad;
-  ctx.fillRect(0, horizonY, GAME_CONFIG.width, GAME_CONFIG.height - horizonY);
+  // 원경 호주 부시랜드 구릉
+  drawDistantHills(ctx, horizonY, sky);
+
+  // 잔디 바닥 & 호주 공원 사암 산책로
+  drawGroundAndPath(ctx, horizonY, sky);
+
+  // 바람에 흔들리는 양옆 호주 봄철 나무들 (중경 -> 전경 순)
+  const leftSway = Math.sin(sim.skyTime * 1.3) * 2.6;
+  const rightSway = Math.sin(sim.skyTime * 1.15 + 1.4) * 2.6;
+
+  // 중경: 왼쪽 골든 와틀 & 오른쪽 자카란다
+  drawGoldenWattle(ctx, 64, horizonY + 14, 0.78, sky, leftSway * 0.8);
+  drawJacarandaTree(ctx, GAME_CONFIG.width - 62, horizonY + 12, 0.82, sky, rightSway * 0.8);
+
+  // 전경: 양옆 유칼립투스 나무 (왼쪽 위 가지에 까치 둥지 포함)
+  drawEucalyptusTree(ctx, 14, horizonY + 95, "left", 1.0, true, sky, leftSway);
+  drawEucalyptusTree(
+    ctx,
+    GAME_CONFIG.width - 14,
+    horizonY + 102,
+    "right",
+    1.0,
+    false,
+    sky,
+    rightSway
+  );
+
+  // 전경 우측 하단 골든 와틀 관목 & 맥파이 주의 표지판
+  drawGoldenWattle(ctx, GAME_CONFIG.width - 34, horizonY + 142, 0.68, sky, rightSway * 0.9);
+  drawMagpieSign(ctx, GAME_CONFIG.width - 90, horizonY + 46, sky);
+
+  // 봄바람에 날리는 와틀 꽃가루 & 자카란다 꽃잎
+  drawSpringPetals(ctx, sim, sky);
 }
 
 function drawPlayer(ctx: CanvasRenderingContext2D, sim: SimulationState): void {

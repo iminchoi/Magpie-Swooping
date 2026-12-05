@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 import { MagpieSoundEngine } from "../audio/soundEngine";
 import { renderSimulation } from "../engine/renderer";
-import { createInitialSimulation, stepSimulation, toHudSnapshot, triggerPunch } from "../engine/simulation";
+import {
+  createInitialSimulation,
+  stepSimulation,
+  submitRecordNickname,
+  toHudSnapshot,
+  triggerPunch,
+} from "../engine/simulation";
 import type { HudSnapshot, InputState, SimulationState } from "../types/game";
 
 function isSameHud(a: HudSnapshot, b: HudSnapshot): boolean {
@@ -14,6 +20,7 @@ function isSameHud(a: HudSnapshot, b: HudSnapshot): boolean {
     a.multiplier === b.multiplier &&
     a.punchCooldown === b.punchCooldown &&
     a.muted === b.muted &&
+    a.isNewBest === b.isNewBest &&
     a.rankings === b.rankings
   );
 }
@@ -59,6 +66,14 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
     flushSoundsAndHud();
   }, [flushSoundsAndHud]);
 
+  const submitNickname = useCallback(
+    (nickname: string) => {
+      submitRecordNickname(simRef.current, nickname);
+      flushSoundsAndHud();
+    },
+    [flushSoundsAndHud]
+  );
+
   const handleCanvasPointerDown = useCallback(
     (e: PointerEvent<HTMLCanvasElement>) => {
       soundRef.current.unlock();
@@ -82,6 +97,12 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement
+      ) {
+        return;
+      }
       soundRef.current.unlock();
       if (e.code === "ArrowLeft" || e.code === "KeyA") {
         inputRef.current.left = true;
@@ -154,6 +175,7 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
     hud,
     startOrRestart,
     toggleMute,
+    submitNickname,
     handleCanvasPointerDown,
   };
 }

@@ -9,6 +9,7 @@ export function MagpieDodgeGame() {
   const {
     hud,
     startOrRestart,
+    resumeEndless,
     toggleMute,
     submitNickname,
     handleCanvasPointerDown,
@@ -83,6 +84,74 @@ export function MagpieDodgeGame() {
                 <p className="text-[10px] font-semibold tracking-[0.16em] text-white/85 drop-shadow-[0_1px_4px_rgba(15,23,42,0.5)]">
                   SPACE / CLICK TO START
                 </p>
+              </div>
+            </div>
+          )}
+
+          {hud.status === "ARRIVED" && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center rounded-[14px] bg-slate-950/78 p-6 text-center backdrop-blur-[2px]">
+              <span className="rounded-full bg-emerald-400/20 px-3 py-1 text-xs font-bold tracking-wider text-emerald-300 ring-1 ring-emerald-400/40">
+                10,000점 달성 · OFFICE ARRIVED
+              </span>
+              <h2 className="mt-3 text-3xl font-black text-white">🏢 무사 출근 성공!</h2>
+              <p className="mt-2 text-sm text-slate-200">
+                맥파이의 습격을 뚫고 무사히 회사에 도착했습니다!
+              </p>
+              <p className="mt-1 text-base text-sky-300">
+                현재 점수: <strong>{hud.score.toLocaleString()}점</strong>
+              </p>
+
+              {hud.isNewBest && (
+                <form
+                  onSubmit={handleNicknameSubmit}
+                  className="mt-4 flex w-full max-w-[320px] flex-col gap-2 rounded-xl border border-amber-400/40 bg-slate-900/90 p-3"
+                >
+                  <span className="text-xs font-bold text-amber-300">
+                    🎉 TOP 5 기록 달성! 닉네임을 등록하세요
+                  </span>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      maxLength={12}
+                      value={nickname}
+                      onChange={(e) => {
+                        setNickname(e.target.value);
+                        if (nicknameError) setNicknameError(null);
+                      }}
+                      placeholder="닉네임 (2~12자)"
+                      className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-slate-50 placeholder-slate-500 outline-none focus:border-sky-400"
+                    />
+                    <button
+                      type="submit"
+                      disabled={isSubmitting}
+                      className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-300 disabled:opacity-50"
+                    >
+                      {isSubmitting ? "등록중" : "등록"}
+                    </button>
+                  </div>
+                  {nicknameError && (
+                    <p className="text-left text-[11px] font-medium text-rose-400">
+                      {nicknameError}
+                    </p>
+                  )}
+                </form>
+              )}
+
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={resumeEndless}
+                  className="rounded-full bg-emerald-400 px-6 py-2.5 text-sm font-extrabold text-slate-950 shadow-lg hover:bg-emerald-300"
+                >
+                  🚲 퇴근길 계속 달리기
+                </button>
+                <button
+                  type="button"
+                  onClick={startOrRestart}
+                  className="rounded-full bg-slate-700 px-5 py-2.5 text-sm font-semibold text-slate-100 hover:bg-slate-600"
+                >
+                  다시 출근하기
+                </button>
               </div>
             </div>
           )}

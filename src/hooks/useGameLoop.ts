@@ -8,7 +8,9 @@ import {
   toHudSnapshot,
   triggerPunch,
 } from "../engine/simulation";
-import type { HudSnapshot, InputState, SimulationState } from "../types/game";
+import { fetchGlobalRankings, submitGlobalRanking } from "../services/rankingApi";
+import type { HudSnapshot, InputState, RankingEntry, SimulationState } from "../types/game";
+import { validateNickname } from "../utils/nicknameFilter";
 
 function isSameHud(a: HudSnapshot, b: HudSnapshot): boolean {
   return (
@@ -28,6 +30,7 @@ function isSameHud(a: HudSnapshot, b: HudSnapshot): boolean {
 export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
   const soundRef = useRef<MagpieSoundEngine>(new MagpieSoundEngine());
   const simRef = useRef<SimulationState>(createInitialSimulation("READY"));
+  const globalRankingsRef = useRef<RankingEntry[] | null>(null);
   const inputRef = useRef<InputState>({ left: false, right: false });
   const pointerStartRef = useRef<{ x: number; y: number; punched: boolean } | null>(null);
   const hudRef = useRef<HudSnapshot>(
@@ -54,7 +57,13 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
 
   const startOrRestart = useCallback(() => {
     soundRef.current.unlock();
-    simRef.current = createInitialSimulation("PLAYING");
+    const nextSim = createInitialSimulation("PLAYING");
+    if (globalRankingsRef.current) {
+      nextSim.rankings = globalRankingsRef.current;
+      const globalTop = globalRankingsRef.current[0]?.score ?? 0;
+      nextSim.bestScore = Math.max(nextSim.bestScore, globalTop);
+    }
+    simRef.current = nextSim;
     inputRef.current = { left: false, right: false };
     flushSoundsAndHud();
   }, [flushSoundsAndHud]);
@@ -68,9 +77,32 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
   }, [flushSoundsAndHud]);
 
   const submitNickname = useCallback(
-    (nickname: string) => {
-      submitRecordNickname(simRef.current, nickname);
+    async (nickname: string): Promise<{ ok: true } | { ok: false; error: string }> => {
+      const validation = validateNickname(nickname);
+      if (!validation.valid) {
+        return { ok: false, error: validation.error ?? "올바른 닉네임을 입력해주세요." };
+      }
+
+      const finalScore = Math.floor(simRef.current.score);
+      const res = await submitGlobalRanking(validation.normalized, finalScore);
+
+      if (res.ok) {
+        globalRankingsRef.current = res.data.rankings;
+        simRef.current.rankings = res.data.rankings;
+        const globalTop = res.data.rankings[0]?.score ?? 0;
+        simRef.current.bestScore = Math.max(simRef.current.bestScore, globalTop);
+        simRef.current.isNewBest = false;
+        flushSoundsAndHud();
+        return { ok: true };
+      }
+
+      if (!res.fallbackLocal) {
+        return { ok: false, error: res.error };
+      }
+
+      submitRecordNickname(simRef.current, validation.normalized);
       flushSoundsAndHud();
+      return { ok: true };
     },
     [flushSoundsAndHud]
   );
@@ -169,6 +201,21 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
       window.removeEventListener("pointercancel", onPointerUp);
     };
   }, [startOrRestart, toggleMute]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchGlobalRankings().then((res) => {
+      if (cancelled || !res || !res.configured) return;
+      globalRankingsRef.current = res.rankings;
+      simRef.current.rankings = res.rankings;
+      const globalTop = res.rankings[0]?.score ?? 0;
+      simRef.current.bestScore = Math.max(simRef.current.bestScore, globalTop);
+      flushSoundsAndHud();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [flushSoundsAndHud]);
 
   useEffect(() => {
     let rafId = 0;

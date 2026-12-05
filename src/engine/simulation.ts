@@ -1,4 +1,5 @@
 import { GAME_CONFIG } from "../constants/game";
+import { validateNickname } from "../utils/nicknameFilter";
 import type {
   CloudEntity,
   HudSnapshot,
@@ -70,7 +71,9 @@ export function upsertRankingScore(
 ): RankingEntry[] {
   const safeScore = sanitizeScore(finalScore);
   if (safeScore <= 0) return currentRankings;
-  const nickname = sanitizeNickname(rawNickname) || "익명";
+  const validation = validateNickname(rawNickname);
+  if (!validation.valid) return currentRankings;
+  const nickname = validation.normalized;
   const byName = new Map<string, number>();
   for (const r of currentRankings) {
     byName.set(r.nickname, Math.max(byName.get(r.nickname) ?? -1, sanitizeScore(r.score)));
@@ -306,9 +309,15 @@ function checkHitAndApplyDamage(sim: SimulationState, m: MagpieEntity, dist: num
       const finalScore = Math.floor(sim.score);
       const prevBest = loadBestScore();
       if (finalScore > prevBest) {
-        sim.bestScore = finalScore;
-        sim.isNewBest = true;
+        sim.bestScore = Math.max(sim.bestScore, finalScore);
         saveBestScore(finalScore);
+      }
+      const lowestTopScore =
+        sim.rankings.length >= GAME_CONFIG.maxRankings
+          ? sim.rankings[sim.rankings.length - 1].score
+          : 0;
+      if (finalScore > 0 && (finalScore > prevBest || finalScore > lowestTopScore)) {
+        sim.isNewBest = true;
       }
     }
   }

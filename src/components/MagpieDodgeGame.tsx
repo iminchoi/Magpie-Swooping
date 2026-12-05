@@ -15,10 +15,23 @@ export function MagpieDodgeGame() {
     handleCanvasPointerMove,
   } = useGameLoop(canvasRef);
   const [nickname, setNickname] = useState("");
+  const [nicknameError, setNicknameError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleNicknameSubmit = (e: FormEvent) => {
+  const handleNicknameSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    submitNickname(nickname);
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    setNicknameError(null);
+
+    const result = await submitNickname(nickname);
+    setIsSubmitting(false);
+
+    if (!result.ok) {
+      setNicknameError(result.error);
+      return;
+    }
+
     setNickname("");
   };
 
@@ -62,28 +75,40 @@ export function MagpieDodgeGame() {
               {hud.isNewBest && (
                 <form
                   onSubmit={handleNicknameSubmit}
-                  className="mt-4 flex w-full max-w-[300px] flex-col gap-2 rounded-xl border border-amber-400/40 bg-slate-900/90 p-3"
+                  className="mt-4 flex w-full max-w-[320px] flex-col gap-2 rounded-xl border border-amber-400/40 bg-slate-900/90 p-3"
                 >
                   <span className="text-xs font-bold text-amber-300">
-                    🎉 최고 기록 달성! 랭킹에 닉네임을 등록하세요
+                    🎉 TOP 5 기록 달성! 랭킹에 닉네임을 등록하세요
                   </span>
                   <div className="flex gap-2">
                     <input
                       type="text"
                       maxLength={12}
                       value={nickname}
-                      onChange={(e) => setNickname(e.target.value)}
-                      placeholder="닉네임 입력"
+                      onChange={(e) => {
+                        setNickname(e.target.value);
+                        if (nicknameError) setNicknameError(null);
+                      }}
+                      placeholder="닉네임 (2~12자)"
                       autoFocus
                       className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-slate-50 placeholder-slate-500 outline-none focus:border-sky-400"
                     />
                     <button
                       type="submit"
-                      className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-300"
+                      disabled={isSubmitting}
+                      className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-300 disabled:opacity-50"
                     >
-                      등록
+                      {isSubmitting ? "등록중" : "등록"}
                     </button>
                   </div>
+                  {nicknameError && (
+                    <p className="text-left text-[11px] font-medium text-rose-400">
+                      {nicknameError}
+                    </p>
+                  )}
+                  <p className="text-left text-[11px] leading-snug text-slate-400">
+                    규칙: 2~12자 한글·영문·숫자 / 욕설·비속어·초성(ㅅㅂ 등)·부적절한 표현 금지
+                  </p>
                 </form>
               )}
 

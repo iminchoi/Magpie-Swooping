@@ -1,0 +1,437 @@
+import { GAME_CONFIG } from "../constants/game";
+import type {
+  HudSnapshot,
+  InputState,
+  MagpieEntity,
+  MagpiePattern,
+  SimulationState,
+  SoundEvent,
+} from "../types/game";
+
+export function loadBestScore(): number {
+  try {
+    return Number(localStorage.getItem(GAME_CONFIG.bestScoreStorageKey) || 0);
+  } catch {
+    return 0;
+  }
+}
+
+export function saveBestScore(score: number): void {
+  try {
+    localStorage.setItem(GAME_CONFIG.bestScoreStorageKey, String(score));
+  } catch {
+    // 스토리지 접근 불가 환경 무시
+  }
+}
+
+export function computeMultiplier(combo: number): number {
+  const raw = 1 + Math.floor(combo / 2) * 0.5;
+  return Math.min(GAME_CONFIG.maxMultiplier, Number(raw.toFixed(1)));
+}
+
+export function createInitialSimulation(
+  status: SimulationState["status"] = "READY"
+): SimulationState {
+  return {
+    status,
+    score: 0,
+    bestScore: loadBestScore(),
+    hp: GAME_CONFIG.initialHp,
+    combo: 0,
+    multiplier: 1,
+    elapsed: 0,
+    shake: 0,
+    toastText: "",
+    toastTimer: 0,
+    spawnTimer: 0.6,
+    nextMagpieId: 1,
+    player: {
+      x: GAME_CONFIG.width / 2,
+      y: GAME_CONFIG.playerY,
+      vx: 0,
+      radius: GAME_CONFIG.playerRadius,
+      invuln: 0,
+      weaveAngle: 0,
+    },
+    punch: {
+      activeTimer: 0,
+      duration: GAME_CONFIG.punchDuration,
+      cooldown: 0,
+      maxCooldown: GAME_CONFIG.punchCooldown,
+    },
+    magpies: [],
+    pendingSounds: [],
+  };
+}
+
+export function triggerPunch(sim: SimulationState): void {
+  if (sim.status !== "PLAYING") return;
+  if (sim.punch.cooldown > 0 || sim.punch.activeTimer > 0) return;
+  sim.punch.activeTimer = sim.punch.duration;
+  sim.punch.cooldown = sim.punch.maxCooldown;
+  emitSound(sim, "PUNCH");
+}
+
+export function toHudSnapshot(sim: SimulationState, muted: boolean): HudSnapshot {
+  return {
+    status: sim.status,
+    score: Math.floor(sim.score),
+    bestScore: sim.bestScore,
+    hp: sim.hp,
+    combo: sim.combo,
+    multiplier: sim.multiplier,
+    punchCooldown: Number(sim.punch.cooldown.toFixed(1)),
+    muted,
+  };
+}
+
+function emitSound(sim: SimulationState, event: SoundEvent): void {
+  sim.pendingSounds.push(event);
+}
+
+function setToast(sim: SimulationState, message: string, duration = 0.9): void {
+  sim.toastText = message;
+  sim.toastTimer = duration;
+}
+
+function clampTargetX(rawX: number): number {
+  return Math.max(72, Math.min(GAME_CONFIG.width - 72, rawX));
+}
+
+function pickPattern(elapsed: number): MagpiePattern {
+  const roll = Math.random();
+  if (elapsed < 6) {
+    return roll < 0.75 ? "SINGLE" : "FEINT";
+  }
+  if (elapsed < 15) {
+    if (roll < 0.45) return "SINGLE";
+    if (roll < 0.75) return "FEINT";
+    return "DOUBLE_SWOOP";
+  }
+  if (roll < 0.3) return "SINGLE";
+  if (roll < 0.65) return "FEINT";
+  return "DOUBLE_SWOOP";
+}
+
+function configureSwoopLeg(
+  m: MagpieEntity,
+  fromX: number,
+  fromY: number,
+  targetX: number,
+  targetY: number,
+  arcLift = 65
+): void {
+  m.startX = fromX;
+  m.startY = fromY;
+  m.targetX = targetX;
+  m.targetY = targetY;
+  m.ctrlX = (fromX + targetX) * 0.5;
+  m.ctrlY = Math.min(fromY, targetY) - arcLift;
+  m.swoopProgress = 0;
+  m.hitDone = false;
+  m.nearMissChecked = false;
+}
+
+function spawnMagpie(sim: SimulationState): void {
+  const difficulty = Math.min(1 + sim.elapsed / 35, 2.6);
+  const pattern = pickPattern(sim.elapsed);
+  const fromLeft = Math.random() < 0.5;
+  const startX = fromLeft ? -30 : GAME_CONFIG.width + 30;
+  const startY = 85 + Math.random() * 85;
+
+  const offsetRange = pattern === "FEINT" ? 120 : 85;
+  const targetX = clampTargetX(sim.player.x + (Math.random() - 0.5) * offsetRange);
+  const targetY = sim.player.y - 8;
+
+  const magpie: MagpieEntity = {
+    id: sim.nextMagpieId++,
+    pattern,
+    phase: "WARN",
+    swoopIndex: 1,
+    x: startX,
+    y: startY,
+    startX,
+    startY,
+    targetX,
+    targetY,
+    ctrlX: (startX + targetX) * 0.5,
+    ctrlY: Math.min(startY, targetY) - 65,
+    feintPointX: startX,
+    feintPointY: startY,
+    warnTimer: Math.max(0.45, 0.84 - difficulty * 0.11),
+    coilTimer: 0,
+    swoopProgress: 0,
+    swoopSpeed: (pattern === "DOUBLE_SWOOP" ? 1.65 : 1.55) * difficulty,
+    hitDone: false,
+    nearMissChecked: false,
+    wingPhase: Math.random() * Math.PI * 2,
+  };
+
+  configureSwoopLeg(magpie, startX, startY, targetX, targetY);
+  sim.magpies.push(magpie);
+  emitSound(sim, "WARN");
+  if (Math.random() < 0.45) {
+    emitSound(sim, "CAW");
+  }
+}
+
+function sampleQuadraticBezier(
+  t: number,
+  p0x: number,
+  p0y: number,
+  cx: number,
+  cy: number,
+  p1x: number,
+  p1y: number
+): { x: number; y: number } {
+  const inv = 1 - t;
+  return {
+    x: inv * inv * p0x + 2 * inv * t * cx + t * t * p1x,
+    y: inv * inv * p0y + 2 * inv * t * cy + t * t * p1y,
+  };
+}
+
+function checkHitAndApplyDamage(sim: SimulationState, m: MagpieEntity, dist: number): void {
+  if (m.hitDone || sim.player.invuln > 0) return;
+
+  if (dist < sim.player.radius + GAME_CONFIG.hitRadiusPadding) {
+    m.hitDone = true;
+    sim.hp -= 1;
+    sim.combo = 0;
+    sim.multiplier = 1;
+    sim.player.invuln = GAME_CONFIG.invulnDuration;
+    sim.shake = 12;
+    emitSound(sim, "HIT");
+
+    if (m.pattern === "DOUBLE_SWOOP" && m.swoopIndex === 2) {
+      setToast(sim, "2차 연속 스우핑 피격! 콤보 초기화");
+    } else {
+      setToast(sim, "앗! 머리를 쪼였습니다! 콤보 초기화");
+    }
+
+    if (sim.hp <= 0) {
+      sim.hp = 0;
+      sim.status = "GAMEOVER";
+      emitSound(sim, "GAME_OVER");
+      const finalScore = Math.floor(sim.score);
+      if (finalScore > sim.bestScore) {
+        sim.bestScore = finalScore;
+        saveBestScore(finalScore);
+      }
+    }
+  }
+}
+
+function awardNearMiss(sim: SimulationState, m: MagpieEntity, dist: number): void {
+  if (m.hitDone || m.nearMissChecked) return;
+  m.nearMissChecked = true;
+
+  if (dist < sim.player.radius + GAME_CONFIG.nearMissExtraRadius) {
+    sim.combo += 1;
+    sim.multiplier = computeMultiplier(sim.combo);
+
+    const baseBonus =
+      m.pattern === "DOUBLE_SWOOP" && m.swoopIndex === 2
+        ? GAME_CONFIG.doubleSwoopBonus
+        : m.pattern === "FEINT"
+          ? GAME_CONFIG.feintDodgeBonus
+          : GAME_CONFIG.nearMissBonus;
+
+    const gained = Math.round(baseBonus * sim.multiplier);
+    sim.score += gained;
+    emitSound(sim, "DODGE_COMBO");
+
+    const label =
+      m.pattern === "DOUBLE_SWOOP" && m.swoopIndex === 2
+        ? "2연속 회피"
+        : m.pattern === "FEINT"
+          ? "페이크 간파"
+          : "위빙 성공";
+
+    setToast(sim, `${label} ${sim.combo}콤보 (${sim.multiplier.toFixed(1)}x)! +${gained}`);
+  }
+}
+
+export function stepSimulation(sim: SimulationState, input: InputState, dt: number): void {
+  if (sim.toastTimer > 0) {
+    sim.toastTimer = Math.max(0, sim.toastTimer - dt);
+  }
+  if (sim.shake > 0) {
+    sim.shake = Math.max(0, sim.shake - dt * 28);
+  }
+
+  if (sim.status !== "PLAYING") {
+    return;
+  }
+
+  sim.elapsed += dt;
+  sim.score += dt * GAME_CONFIG.pointsPerSecond * sim.multiplier;
+
+  if (sim.player.invuln > 0) {
+    sim.player.invuln = Math.max(0, sim.player.invuln - dt);
+  }
+  if (sim.punch.activeTimer > 0) {
+    sim.punch.activeTimer = Math.max(0, sim.punch.activeTimer - dt);
+  }
+  if (sim.punch.cooldown > 0) {
+    sim.punch.cooldown = Math.max(0, sim.punch.cooldown - dt);
+  }
+
+  // 좌우 위빙 가속 및 감속
+  if (input.left && !input.right) {
+    sim.player.vx -= GAME_CONFIG.playerAccel * dt;
+  } else if (input.right && !input.left) {
+    sim.player.vx += GAME_CONFIG.playerAccel * dt;
+  } else {
+    sim.player.vx *= Math.pow(GAME_CONFIG.playerDampingPerSec, dt);
+    if (Math.abs(sim.player.vx) < 8) {
+      sim.player.vx = 0;
+    }
+  }
+
+  sim.player.vx = Math.max(
+    -GAME_CONFIG.playerMaxSpeed,
+    Math.min(GAME_CONFIG.playerMaxSpeed, sim.player.vx)
+  );
+  sim.player.x += sim.player.vx * dt;
+
+  if (sim.player.x < GAME_CONFIG.playerMarginX) {
+    sim.player.x = GAME_CONFIG.playerMarginX;
+    sim.player.vx = 0;
+  } else if (sim.player.x > GAME_CONFIG.width - GAME_CONFIG.playerMarginX) {
+    sim.player.x = GAME_CONFIG.width - GAME_CONFIG.playerMarginX;
+    sim.player.vx = 0;
+  }
+
+  sim.player.weaveAngle = (sim.player.vx / GAME_CONFIG.playerMaxSpeed) * 0.28;
+
+  // 스폰 스케줄링
+  sim.spawnTimer -= dt;
+  if (sim.spawnTimer <= 0) {
+    spawnMagpie(sim);
+    const patternExtraDelay =
+      sim.magpies[sim.magpies.length - 1]?.pattern === "DOUBLE_SWOOP" ? 0.25 : 0;
+    const baseInterval = Math.max(0.46, 1.18 - sim.elapsed * 0.017) + patternExtraDelay;
+    sim.spawnTimer = baseInterval * (0.78 + Math.random() * 0.44);
+  }
+
+  // 맥파이 상태 머신 업데이트
+  for (let i = sim.magpies.length - 1; i >= 0; i--) {
+    const m = sim.magpies[i];
+    m.wingPhase += dt * (m.phase === "FEINT_PULLBACK" ? 34 : 26);
+
+    if (m.phase === "WARN") {
+      m.warnTimer -= dt;
+      m.x += (m.startX < GAME_CONFIG.width / 2 ? 45 : -45) * dt;
+      if (m.warnTimer <= 0) {
+        m.phase = "SWOOP";
+        m.swoopProgress = 0;
+      }
+    } else if (m.phase === "SWOOP") {
+      m.swoopProgress += dt * m.swoopSpeed;
+      const t = Math.min(1, m.swoopProgress);
+
+      const pos = sampleQuadraticBezier(
+        t,
+        m.startX,
+        m.startY,
+        m.ctrlX,
+        m.ctrlY,
+        m.targetX,
+        m.targetY
+      );
+      m.x = pos.x;
+      m.y = pos.y;
+
+      if (
+        m.pattern === "FEINT" &&
+        m.swoopIndex === 1 &&
+        t >= GAME_CONFIG.feintTriggerProgress
+      ) {
+        const pullDir = m.x < sim.player.x ? -1 : 1;
+        m.feintPointX = clampTargetX(m.x + pullDir * 115);
+        m.feintPointY = Math.max(135, m.y - 110);
+        m.phase = "FEINT_PULLBACK";
+        m.swoopProgress = 0;
+        emitSound(sim, "FEINT");
+        emitSound(sim, "CAW");
+        setToast(sim, "페이크! 허공으로 꺾었습니다!");
+        continue;
+      }
+
+      // 위쪽 펀치 판정
+      if (sim.punch.activeTimer > 0 && !m.hitDone) {
+        const punchX = sim.player.x;
+        const punchY = sim.player.y - GAME_CONFIG.punchOffsetY;
+        const punchDist = Math.hypot(m.x - punchX, m.y - punchY);
+        if (punchDist < GAME_CONFIG.punchHitRadius) {
+          m.hitDone = true;
+          m.phase = "RETREAT";
+          const gained = Math.round(GAME_CONFIG.punchBonus * sim.multiplier);
+          sim.score += gained;
+          sim.shake = 6;
+          emitSound(sim, "PUNCH_HIT");
+          setToast(sim, `카운터 펀치! +${gained}`);
+          continue;
+        }
+      }
+
+      const dist = Math.hypot(m.x - sim.player.x, m.y - sim.player.y);
+      checkHitAndApplyDamage(sim, m, dist);
+
+      if (t >= 1) {
+        awardNearMiss(sim, m, dist);
+
+        if (m.pattern === "DOUBLE_SWOOP" && m.swoopIndex === 1) {
+          m.phase = "COIL_BETWEEN";
+          m.coilTimer = GAME_CONFIG.doubleSwoopCoilDuration;
+          emitSound(sim, "DOUBLE_SWOOP");
+          setToast(sim, "연속 스우핑 주의! 2차 급강하!");
+        } else {
+          m.phase = "RETREAT";
+        }
+      }
+    } else if (m.phase === "FEINT_PULLBACK") {
+      m.swoopProgress += dt * (m.swoopSpeed * 1.25);
+      const t = Math.min(1, m.swoopProgress);
+
+      const nextTargetX = clampTargetX(sim.player.x + (Math.random() - 0.5) * 48);
+      const nextTargetY = sim.player.y - 8;
+
+      m.x += (m.feintPointX - m.x) * Math.min(1, dt * 7);
+      m.y += (m.feintPointY - m.y) * Math.min(1, dt * 7);
+
+      if (t >= 1) {
+        m.swoopIndex = 2;
+        m.phase = "SWOOP";
+        configureSwoopLeg(m, m.x, m.y, nextTargetX, nextTargetY, 50);
+      }
+    } else if (m.phase === "COIL_BETWEEN") {
+      m.coilTimer -= dt;
+      const reboundDir = m.x < GAME_CONFIG.width / 2 ? 1 : -1;
+      m.x = clampTargetX(m.x + reboundDir * 165 * dt);
+      m.y = Math.max(150, m.y - 190 * dt);
+
+      if (m.coilTimer <= 0) {
+        m.swoopIndex = 2;
+        m.phase = "SWOOP";
+        const secondTargetX = clampTargetX(sim.player.x + (Math.random() - 0.5) * 60);
+        const secondTargetY = sim.player.y - 8;
+        configureSwoopLeg(m, m.x, m.y, secondTargetX, secondTargetY, 55);
+      }
+    } else if (m.phase === "RETREAT") {
+      const dirX = m.x < sim.player.x ? -1 : 1;
+      m.x += dirX * 260 * dt;
+      m.y -= 310 * dt;
+
+      if (m.y < -60 || m.x < -80 || m.x > GAME_CONFIG.width + 80) {
+        sim.magpies.splice(i, 1);
+      }
+    }
+  }
+
+  const currentFloor = Math.floor(sim.score);
+  if (currentFloor > sim.bestScore) {
+    sim.bestScore = currentFloor;
+  }
+}

@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>맥파이 스우핑 회피 게임</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 16px;
+      user-select: none;
+    }
+    .hud {
+      width: 100%;
+      max-width: 480px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      padding: 10px 14px;
+      background: #1e293b;
+      border-radius: 10px;
+      font-size: 14px;
+    }
+    .hud strong { color: #38bdf8; }
+    canvas {
+      width: 100%;
+      max-width: 480px;
+      height: 640px;
+      background: linear-gradient(180deg, #38bdf8 0%, #bae6fd 68%, #4d7c0f 68%, #365314 100%);
+      border-radius: 14px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.45);
+      display: block;
+      touch-action: none;
+    }
+    .help {
+      margin-top: 10px;
+      font-size: 13px;
+      color: #94a3b8;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div>점수: <strong id="score">0</strong></div>
+    <div>최고 기록: <strong id="best">0</strong></div>
+    <div>체력(HP): <strong id="hp">3</strong></div>
+    <div>펀치: <strong id="punchStatus">준비됨</strong></div>
+  </div>
+  <canvas id="game" width="480" height="640"></canvas>
+  <div class="help">조작: ← → 또는 A / D 위빙 (마우스·터치 좌우 클릭 가능) · ↑ / W / 스페이스바: 위쪽 펀치</div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const scoreEl = document.getElementById("score");
+    const bestEl = document.getElementById("best");
+    const hpEl = document.getElementById("hp");
+    const punchStatusEl = document.getElementById("punchStatus");
+
+    const BEST_KEY = "magpie_weave_best_v1";
+    let bestScore = Number(localStorage.getItem(BEST_KEY) || 0);
+    bestEl.textContent = bestScore;
+
+    let state = "READY"; // READY | PLAYING | GAMEOVER
+    let score = 0;
+    let hp = 3;
+    let elapsed = 0;
+    let shake = 0;
+    let toastText = "";
+    let toastTimer = 0;
+
+    const keys = { left: false, right: false };
+
+    const player = {
+      x: canvas.width / 2,
+      y: 455,
+      vx: 0,
+      radius: 26,
+      invuln: 0,
+      weaveAngle: 0
+    };
+
+    const punch = {
+      activeTimer: 0,
+      duration: 0.18,
+      cooldown: 0,
+      maxCooldown: 1.5
+    };
+
+    // 맥파이 객체: state = 'WARN' | 'SWOOP' | 'RETREAT'
+    let magpies = [];
+    let spawnTimer = 0.8;
+
+    function showToast(msg) {
+      toastText = msg;
+      toastTimer = 0.85;
+    }
+
+    function resetGame() {
+      score = 0;
+      hp = 3;
+      elapsed = 0;
+      shake = 0;
+      toastText = "";
+      toastTimer = 0;
+      player.x = canvas.width / 2;
+      player.vx = 0;
+      player.invuln = 0;
+      player.weaveAngle = 0;
+      punch.activeTimer = 0;
+      punch.cooldown = 0;
+      magpies = [];
+      spawnTimer = 0.6;
+      state = "PLAYING";
+      syncHud();
+    }
+
+    function triggerPunch() {
+      if (state !== "PLAYING") return;
+      if (punch.cooldown > 0 || punch.activeTimer > 0) return;
+      punch.activeTimer = punch.duration;
+      punch.cooldown = punch.maxCooldown;
+    }
+
+    function syncHud() {
+      scoreEl.textContent = Math.floor(score);
+      bestEl.textContent = bestScore;
+      hpEl.textContent = hp;
+      if (punch.cooldown <= 0) {
+        punchStatusEl.textContent = "준비됨";
+        punchStatusEl.style.color = "#4ade80";
+      } else {
+        punchStatusEl.textContent = `${punch.cooldown.toFixed(1)}s`;
+        punchStatusEl.style.color = "#f87171";
+      }
+    }
+
+    function spawnMagpie() {
+      const difficulty = Math.min(1 + elapsed / 35, 2.6);
+      const fromLeft = Math.random() < 0.5;
+      const startX = fromLeft ? -30 : canvas.width + 30;
+      const startY = 85 + Math.random() * 90;
+
+      // 플레이어 현재 위치 주변을 노리되, 너무 극단적인 외곽은 보정
+      const targetX = Math.max(70, Math.min(canvas.width - 70, player.x + (Math.random() - 0.5) * 90));
+      const targetY = player.y - 8;
+
+      magpies.push({
+        x: startX,
+        y: startY,
+        startX,
+        startY,
+        targetX,
+        targetY,
+        warnTimer: Math.max(0.45, 0.82 - difficulty * 0.12),
+        swoopProgress: 0,
+        swoopSpeed: 1.55 * difficulty,
+        state: "WARN",
+        hitDone: false,
+        nearMissChecked: false,
+        wingPhase: Math.random() * Math.PI * 2
+      });
+    }
+
+    function update(dt) {
+      if (toastTimer > 0) toastTimer -= dt;
+      if (shake > 0) shake = Math.max(0, shake - dt * 28);
+
+      if (state !== "PLAYING") return;
+
+      elapsed += dt;
+      score += dt * 15;
+
+      if (player.invuln > 0) player.invuln = Math.max(0, player.invuln - dt);
+      if (punch.activeTimer > 0) punch.activeTimer = Math.max(0, punch.activeTimer - dt);
+      if (punch.cooldown > 0) punch.cooldown = Math.max(0, punch.cooldown - dt);
+
+      // 위빙 이동 물리
+      const accel = 2600;
+      const maxSpeed = 440;
+      if (keys.left && !keys.right) {
+        player.vx -= accel * dt;
+      } else if (keys.right && !keys.left) {
+        player.vx += accel * dt;
+      } else {
+        player.vx *= Math.pow(0.0015, dt);
+        if (Math.abs(player.vx) < 8) player.vx = 0;
+      }
+      player.vx = Math.max(-maxSpeed, Math.min(maxSpeed, player.vx));
+      player.x += player.vx * dt;
+
+      const margin = 46;
+      if (player.x < margin) { player.x = margin; player.vx = 0; }
+      if (player.x > canvas.width - margin) { player.x = canvas.width - margin; player.vx = 0; }
+
+      player.weaveAngle = (player.vx / maxSpeed) * 0.28;
+
+      // 맥파이 스폰
+      spawnTimer -= dt;
+      if (spawnTimer <= 0) {
+        spawnMagpie();
+        const baseInterval = Math.max(0.42, 1.15 - elapsed * 0.018);
+        spawnTimer = baseInterval * (0.75 + Math.random() * 0.5);
+      }
+
+      // 맥파이 행동 업데이트
+      for (let i = magpies.length - 1; i >= 0; i--) {
+        const m = magpies[i];
+        m.wingPhase += dt * 26;
+
+        if (m.state === "WARN") {
+          m.warnTimer -= dt;
+          // 진입 직전 살짝 공중 선회
+          m.x += (m.startX < canvas.width / 2 ? 45 : -45) * dt;
+          if (m.warnTimer <= 0) {
+            m.state = "SWOOP";
+            m.swoopProgress = 0;
+          }
+        } else if (m.state === "SWOOP") {
+          m.swoopProgress += dt * m.swoopSpeed;
+          const t = Math.min(1, m.swoopProgress);
+
+          // 곡선 급강하 궤적
+          const ctrlX = (m.startX + m.targetX) * 0.5;
+          const ctrlY = Math.min(m.startY, m.targetY) - 65;
+          const inv = 1 - t;
+          m.x = inv * inv * m.startX + 2 * inv * t * ctrlX + t * t * m.targetX;
+          m.y = inv * inv * m.startY + 2 * inv * t * ctrlY + t * t * m.targetY;
+
+          const dist = Math.hypot(m.x - player.x, m.y - player.y);
+
+          // 위쪽 펀치 판정
+          if (punch.activeTimer > 0 && !m.hitDone) {
+            const punchX = player.x;
+            const punchY = player.y - 56;
+            const punchDist = Math.hypot(m.x - punchX, m.y - punchY);
+            if (punchDist < 50) {
+              m.hitDone = true;
+              m.state = "RETREAT";
+              score += 80;
+              shake = 6;
+              showToast("카운터 펀치! +80");
+              continue;
+            }
+          }
+
+          if (!m.hitDone && player.invuln === 0 && dist < player.radius + 14) {
+            m.hitDone = true;
+            hp -= 1;
+            player.invuln = 1.1;
+            shake = 12;
+            showToast("앗! 머리를 쪼였습니다!");
+            if (hp <= 0) {
+              hp = 0;
+              state = "GAMEOVER";
+              if (Math.floor(score) > bestScore) {
+                bestScore = Math.floor(score);
+                localStorage.setItem(BEST_KEY, String(bestScore));
+              }
+            }
+          }
+
+          if (t >= 1) {
+            if (!m.hitDone && !m.nearMissChecked) {
+              m.nearMissChecked = true;
+              if (dist < player.radius + 55) {
+                score += 35;
+                showToast("위빙 성공! +35");
+              }
+            }
+            m.state = "RETREAT";
+          }
+        } else if (m.state === "RETREAT") {
+          const dirX = m.x < player.x ? -1 : 1;
+          m.x += dirX * 260 * dt;
+          m.y -= 310 * dt;
+          if (m.y < -60 || m.x < -80 || m.x > canvas.width + 80) {
+            magpies.splice(i, 1);
+          }
+        }
+      }
+
+      if (Math.floor(score) > bestScore) {
+        bestScore = Math.floor(score);
+      }
+      syncHud();
+    }
+
+    function drawPlayer() {
+      ctx.save();
+      ctx.translate(player.x, player.y);
+      ctx.rotate(player.weaveAngle);
+
+      if (player.invuln > 0 && Math.floor(player.invuln * 16) % 2 === 0) {
+        ctx.globalAlpha = 0.45;
+      }
+
+      // 상체 / 어깨
+      ctx.fillStyle = "#1e293b";
+      ctx.beginPath();
+      ctx.roundRect(-38, 22, 76, 95, 22);
+      ctx.fill();
+
+      // 목 & 머리
+      ctx.fillStyle = "#fed7aa";
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 헬멧 (호주 맥파이 시즌 필수템!)
+      ctx.fillStyle = "#f8fafc";
+      ctx.beginPath();
+      ctx.arc(0, -4, 24, Math.PI, 0);
+      ctx.fill();
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // 선글라스
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(-16, -4, 13, 7);
+      ctx.fillRect(3, -4, 13, 7);
+      ctx.fillRect(-3, -2, 6, 3);
+
+      // 위쪽 펀치 이펙트
+      if (punch.activeTimer > 0) {
+        const progress = 1 - punch.activeTimer / punch.duration;
+        const reach = -34 - Math.sin(progress * Math.PI) * 38;
+
+        ctx.strokeStyle = "rgba(250, 204, 21, 0.75)";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, reach - 6, 26, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.stroke();
+
+        // 팔 & 주먹
+        ctx.fillStyle = "#fed7aa";
+        ctx.fillRect(-7, reach + 6, 14, -reach - 4);
+        ctx.fillStyle = "#ef4444";
+        ctx.beginPath();
+        ctx.arc(0, reach, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    function drawMagpie(m) {
+      ctx.save();
+      ctx.translate(m.x, m.y);
+
+      const flap = Math.sin(m.wingPhase) * 14;
+
+      // 날개 (검정 + 흰 띠)
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.ellipse(-18, flap * 0.5, 18, 7, -0.35, 0, Math.PI * 2);
+      ctx.ellipse(18, flap * 0.5, 18, 7, 0.35, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(-22, flap * 0.5 - 2, 8, 4);
+      ctx.fillRect(14, flap * 0.5 - 2, 8, 4);
+
+      // 몸통
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 12, 17, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 7, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 날카로운 부리 (아래/공격 방향)
+      ctx.fillStyle = "#e2e8f0";
+      ctx.beginPath();
+      ctx.moveTo(-4, 15);
+      ctx.lineTo(4, 15);
+      ctx.lineTo(0, 26);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+
+      // 경고 표시
+      if (m.state === "WARN") {
+        ctx.save();
+        ctx.strokeStyle = "rgba(239, 68, 68, 0.55)";
+        ctx.setLineDash([6, 6]);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(m.x, m.y);
+        ctx.lineTo(m.targetX, m.targetY);
+        ctx.stroke();
+
+        ctx.fillStyle = "#ef4444";
+        ctx.font = "bold 20px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("!", m.x, m.y - 24);
+        ctx.restore();
+      }
+    }
+
+    function drawOverlay(title, subtitle) {
+      ctx.save();
+      ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "bold 30px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(title, canvas.width / 2, canvas.height / 2 - 24);
+
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "16px sans-serif";
+      ctx.fillText(subtitle, canvas.width / 2, canvas.height / 2 + 16);
+      ctx.restore();
+    }
+
+    function render() {
+      ctx.save();
+      if (shake > 0) {
+        ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+      }
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // 배경 나무/구름 간단 장식
+      ctx.fillStyle = "rgba(255,255,255,0.65)";
+      ctx.beginPath();
+      ctx.arc(105, 110, 26, 0, Math.PI * 2);
+      ctx.arc(130, 115, 20, 0, Math.PI * 2);
+      ctx.arc(365, 140, 28, 0, Math.PI * 2);
+      ctx.fill();
+
+      drawPlayer();
+      for (const m of magpies) drawMagpie(m);
+
+      if (toastTimer > 0 && toastText) {
+        ctx.fillStyle = "#facc15";
+        ctx.font = "bold 18px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(toastText, canvas.width / 2, 70);
+      }
+
+      if (state === "READY") {
+        drawOverlay("맥파이 스우핑 회피", "스페이스바 또는 화면 클릭으로 시작");
+      } else if (state === "GAMEOVER") {
+        drawOverlay("공격 당함! (GAME OVER)", `최종 점수: ${Math.floor(score)} · 클릭/스페이스바로 재시작`);
+      }
+
+      ctx.restore();
+    }
+
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      update(dt);
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = true;
+      if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = true;
+      if (e.code === "ArrowUp" || e.code === "KeyW") {
+        e.preventDefault();
+        triggerPunch();
+      }
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (state !== "PLAYING") {
+          resetGame();
+        } else {
+          triggerPunch();
+        }
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = false;
+      if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = false;
+    });
+
+    canvas.addEventListener("pointerdown", (e) => {
+      if (state !== "PLAYING") {
+        resetGame();
+        return;
+      }
+      const rect = canvas.getBoundingClientRect();
+      const clickX = e.clientX - rect.left;
+      if (clickX < rect.width / 2) {
+        keys.left = true;
+        keys.right = false;
+      } else {
+        keys.right = true;
+        keys.left = false;
+      }
+    });
+
+    window.addEventListener("pointerup", () => {
+      keys.left = false;
+      keys.right = false;
+    });
+
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

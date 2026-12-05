@@ -1,0 +1,158 @@
+import { useCallback, useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
+import { MagpieSoundEngine } from "../audio/soundEngine";
+import { renderSimulation } from "../engine/renderer";
+import { createInitialSimulation, stepSimulation, toHudSnapshot, triggerPunch } from "../engine/simulation";
+import type { HudSnapshot, InputState, SimulationState } from "../types/game";
+
+function isSameHud(a: HudSnapshot, b: HudSnapshot): boolean {
+  return (
+    a.status === b.status &&
+    a.score === b.score &&
+    a.bestScore === b.bestScore &&
+    a.hp === b.hp &&
+    a.combo === b.combo &&
+    a.multiplier === b.multiplier &&
+    a.punchCooldown === b.punchCooldown &&
+    a.muted === b.muted
+  );
+}
+
+export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
+  const soundRef = useRef<MagpieSoundEngine>(new MagpieSoundEngine());
+  const simRef = useRef<SimulationState>(createInitialSimulation("READY"));
+  const inputRef = useRef<InputState>({ left: false, right: false });
+  const hudRef = useRef<HudSnapshot>(
+    toHudSnapshot(simRef.current, soundRef.current.isMuted())
+  );
+
+  const [hud, setHud] = useState<HudSnapshot>(hudRef.current);
+
+  const flushSoundsAndHud = useCallback(() => {
+    const sim = simRef.current;
+    if (sim.pendingSounds.length > 0) {
+      const events = sim.pendingSounds.splice(0, sim.pendingSounds.length);
+      for (const ev of events) {
+        soundRef.current.play(ev, sim.combo);
+      }
+    }
+
+    const next = toHudSnapshot(sim, soundRef.current.isMuted());
+    if (!isSameHud(hudRef.current, next)) {
+      hudRef.current = next;
+      setHud(next);
+    }
+  }, []);
+
+  const startOrRestart = useCallback(() => {
+    soundRef.current.unlock();
+    simRef.current = createInitialSimulation("PLAYING");
+    inputRef.current = { left: false, right: false };
+    flushSoundsAndHud();
+  }, [flushSoundsAndHud]);
+
+  const toggleMute = useCallback(() => {
+    const nextMuted = soundRef.current.toggleMute();
+    if (!nextMuted) {
+      soundRef.current.unlock();
+    }
+    flushSoundsAndHud();
+  }, [flushSoundsAndHud]);
+
+  const handleCanvasPointerDown = useCallback(
+    (e: PointerEvent<HTMLCanvasElement>) => {
+      soundRef.current.unlock();
+      if (simRef.current.status !== "PLAYING") {
+        startOrRestart();
+        return;
+      }
+
+      const rect = e.currentTarget.getBoundingClientRect();
+      const clickX = e.clientX - rect.left;
+      if (clickX < rect.width / 2) {
+        inputRef.current.left = true;
+        inputRef.current.right = false;
+      } else {
+        inputRef.current.right = true;
+        inputRef.current.left = false;
+      }
+    },
+    [startOrRestart]
+  );
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      soundRef.current.unlock();
+      if (e.code === "ArrowLeft" || e.code === "KeyA") {
+        inputRef.current.left = true;
+      } else if (e.code === "ArrowRight" || e.code === "KeyD") {
+        inputRef.current.right = true;
+      } else if (e.code === "ArrowUp" || e.code === "KeyW") {
+        e.preventDefault();
+        triggerPunch(simRef.current);
+      } else if (e.code === "KeyM") {
+        toggleMute();
+      } else if (e.code === "Space") {
+        e.preventDefault();
+        if (simRef.current.status !== "PLAYING") {
+          startOrRestart();
+        } else {
+          triggerPunch(simRef.current);
+        }
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "ArrowLeft" || e.code === "KeyA") {
+        inputRef.current.left = false;
+      } else if (e.code === "ArrowRight" || e.code === "KeyD") {
+        inputRef.current.right = false;
+      }
+    };
+
+    const onPointerUp = () => {
+      inputRef.current.left = false;
+      inputRef.current.right = false;
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("pointerup", onPointerUp);
+
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("pointerup", onPointerUp);
+    };
+  }, [startOrRestart, toggleMute]);
+
+  useEffect(() => {
+    let rafId = 0;
+    let lastTime = performance.now();
+
+    const frame = (now: number) => {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      stepSimulation(simRef.current, inputRef.current, dt);
+      flushSoundsAndHud();
+
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext("2d");
+      if (ctx) {
+        renderSimulation(ctx, simRef.current);
+      }
+
+      rafId = requestAnimationFrame(frame);
+    };
+
+    rafId = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(rafId);
+  }, [canvasRef, flushSoundsAndHud]);
+
+  return {
+    hud,
+    startOrRestart,
+    toggleMute,
+    handleCanvasPointerDown,
+  };
+}

@@ -13,7 +13,8 @@ function isSameHud(a: HudSnapshot, b: HudSnapshot): boolean {
     a.combo === b.combo &&
     a.multiplier === b.multiplier &&
     a.punchCooldown === b.punchCooldown &&
-    a.muted === b.muted
+    a.muted === b.muted &&
+    a.rankings === b.rankings
   );
 }
 

@@ -60,6 +60,20 @@ export interface MagpieEntity {
   wingPhase: number;
 }
 
+export interface CloudEntity {
+  x: number;
+  y: number;
+  scale: number;
+  speed: number;
+  opacity: number;
+}
+
+export interface RankingEntry {
+  id: string;
+  score: number;
+  achievedAt: string;
+}
+
 export interface HudSnapshot {
   status: GameStatus;
   score: number;
@@ -69,6 +83,7 @@ export interface HudSnapshot {
   multiplier: number;
   punchCooldown: number;
   muted: boolean;
+  rankings: RankingEntry[];
 }
 
 export interface SimulationState {
@@ -79,6 +94,7 @@ export interface SimulationState {
   combo: number;
   multiplier: number;
   elapsed: number;
+  skyTime: number;
   shake: number;
   toastText: string;
   toastTimer: number;
@@ -86,7 +102,9 @@ export interface SimulationState {
   nextMagpieId: number;
   player: PlayerState;
   punch: PunchState;
+  clouds: CloudEntity[];
   magpies: MagpieEntity[];
+  rankings: RankingEntry[];
   pendingSounds: SoundEvent[];
 }
 

@@ -1,9 +1,11 @@
 import { GAME_CONFIG } from "../constants/game";
 import type {
+  CloudEntity,
   HudSnapshot,
   InputState,
   MagpieEntity,
   MagpiePattern,
+  RankingEntry,
   SimulationState,
   SoundEvent,
 } from "../types/game";
@@ -24,6 +26,65 @@ export function saveBestScore(score: number): void {
   }
 }
 
+export function loadRankings(): RankingEntry[] {
+  try {
+    const raw = localStorage.getItem(GAME_CONFIG.rankingStorageKey);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is RankingEntry =>
+          typeof item?.id === "string" &&
+          typeof item?.score === "number" &&
+          typeof item?.achievedAt === "string"
+      )
+      .slice(0, GAME_CONFIG.maxRankings);
+  } catch {
+    return [];
+  }
+}
+
+function formatRankDate(date: Date): string {
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  return `${m}/${d} ${hh}:${mm}`;
+}
+
+export function recordRankingScore(
+  currentRankings: RankingEntry[],
+  finalScore: number
+): RankingEntry[] {
+  if (finalScore <= 0) return currentRankings;
+  const entry: RankingEntry = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    score: finalScore,
+    achievedAt: formatRankDate(new Date()),
+  };
+  const next = [...currentRankings, entry]
+    .sort((a, b) => b.score - a.score)
+    .slice(0, GAME_CONFIG.maxRankings);
+  try {
+    localStorage.setItem(GAME_CONFIG.rankingStorageKey, JSON.stringify(next));
+  } catch {
+    // 스토리지 접근 불가 환경 무시
+  }
+  return next;
+}
+
+function createInitialClouds(): CloudEntity[] {
+  return [
+    { x: 65, y: 74, scale: 0.95, speed: 12, opacity: 0.85 },
+    { x: 185, y: 122, scale: 0.72, speed: 8, opacity: 0.7 },
+    { x: 295, y: 62, scale: 1.12, speed: 15, opacity: 0.88 },
+    { x: 390, y: 145, scale: 0.82, speed: 10, opacity: 0.74 },
+    { x: 470, y: 95, scale: 0.9, speed: 13, opacity: 0.8 },
+    { x: 125, y: 162, scale: 0.65, speed: 7, opacity: 0.65 },
+  ];
+}
+
 export function computeMultiplier(combo: number): number {
   const raw = 1 + Math.floor(combo / 2) * 0.5;
   return Math.min(GAME_CONFIG.maxMultiplier, Number(raw.toFixed(1)));
@@ -40,6 +101,7 @@ export function createInitialSimulation(
     combo: 0,
     multiplier: 1,
     elapsed: 0,
+    skyTime: 0,
     shake: 0,
     toastText: "",
     toastTimer: 0,
@@ -59,7 +121,9 @@ export function createInitialSimulation(
       cooldown: 0,
       maxCooldown: GAME_CONFIG.punchCooldown,
     },
+    clouds: createInitialClouds(),
     magpies: [],
+    rankings: loadRankings(),
     pendingSounds: [],
   };
 }
@@ -82,6 +146,7 @@ export function toHudSnapshot(sim: SimulationState, muted: boolean): HudSnapshot
     multiplier: sim.multiplier,
     punchCooldown: Number(sim.punch.cooldown.toFixed(1)),
     muted,
+    rankings: sim.rankings,
   };
 }
 
@@ -218,6 +283,7 @@ function checkHitAndApplyDamage(sim: SimulationState, m: MagpieEntity, dist: num
         sim.bestScore = finalScore;
         saveBestScore(finalScore);
       }
+      sim.rankings = recordRankingScore(sim.rankings, finalScore);
     }
   }
 }
@@ -253,6 +319,14 @@ function awardNearMiss(sim: SimulationState, m: MagpieEntity, dist: number): voi
 }
 
 export function stepSimulation(sim: SimulationState, input: InputState, dt: number): void {
+  // 구름은 대기/게임오버 상태에서도 자연스럽게 흘러감
+  for (const cloud of sim.clouds) {
+    cloud.x += cloud.speed * dt;
+    if (cloud.x > GAME_CONFIG.width + 85) {
+      cloud.x = -85;
+    }
+  }
+
   if (sim.toastTimer > 0) {
     sim.toastTimer = Math.max(0, sim.toastTimer - dt);
   }
@@ -265,6 +339,7 @@ export function stepSimulation(sim: SimulationState, input: InputState, dt: numb
   }
 
   sim.elapsed += dt;
+  sim.skyTime += dt;
   sim.score += dt * GAME_CONFIG.pointsPerSecond * sim.multiplier;
 
   if (sim.player.invuln > 0) {

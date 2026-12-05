@@ -69,9 +69,8 @@ export interface CloudEntity {
 }
 
 export interface RankingEntry {
-  id: string;
+  nickname: string;
   score: number;
-  achievedAt: string;
 }
 
 export interface HudSnapshot {
@@ -83,6 +82,7 @@ export interface HudSnapshot {
   multiplier: number;
   punchCooldown: number;
   muted: boolean;
+  isNewBest: boolean;
   rankings: RankingEntry[];
 }
 
@@ -100,6 +100,7 @@ export interface SimulationState {
   toastTimer: number;
   spawnTimer: number;
   nextMagpieId: number;
+  isNewBest: boolean;
   player: PlayerState;
   punch: PunchState;
   clouds: CloudEntity[];

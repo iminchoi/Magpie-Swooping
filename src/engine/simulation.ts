@@ -32,40 +32,42 @@ export function loadRankings(): RankingEntry[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter(
-        (item): item is RankingEntry =>
-          typeof item?.id === "string" &&
-          typeof item?.score === "number" &&
-          typeof item?.achievedAt === "string"
-      )
+    const byName = new Map<string, number>();
+    for (const item of parsed) {
+      if (typeof item?.nickname === "string" && typeof item?.score === "number") {
+        const name = item.nickname.trim();
+        if (!name) continue;
+        const prev = byName.get(name) ?? -1;
+        if (item.score > prev) byName.set(name, item.score);
+      }
+    }
+    return Array.from(byName.entries())
+      .map(([nickname, score]) => ({ nickname, score }))
+      .sort((a, b) => b.score - a.score)
       .slice(0, GAME_CONFIG.maxRankings);
   } catch {
     return [];
   }
 }
 
-function formatRankDate(date: Date): string {
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  const hh = String(date.getHours()).padStart(2, "0");
-  const mm = String(date.getMinutes()).padStart(2, "0");
-  return `${m}/${d} ${hh}:${mm}`;
-}
-
-export function recordRankingScore(
+export function upsertRankingScore(
   currentRankings: RankingEntry[],
+  rawNickname: string,
   finalScore: number
 ): RankingEntry[] {
   if (finalScore <= 0) return currentRankings;
-  const entry: RankingEntry = {
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    score: finalScore,
-    achievedAt: formatRankDate(new Date()),
-  };
-  const next = [...currentRankings, entry]
+  const nickname = rawNickname.trim() || "익명";
+  const byName = new Map<string, number>();
+  for (const r of currentRankings) {
+    byName.set(r.nickname, Math.max(byName.get(r.nickname) ?? -1, r.score));
+  }
+  byName.set(nickname, Math.max(byName.get(nickname) ?? -1, finalScore));
+
+  const next = Array.from(byName.entries())
+    .map(([name, score]) => ({ nickname: name, score }))
     .sort((a, b) => b.score - a.score)
     .slice(0, GAME_CONFIG.maxRankings);
+
   try {
     localStorage.setItem(GAME_CONFIG.rankingStorageKey, JSON.stringify(next));
   } catch {
@@ -107,6 +109,7 @@ export function createInitialSimulation(
     toastTimer: 0,
     spawnTimer: 0.6,
     nextMagpieId: 1,
+    isNewBest: false,
     player: {
       x: GAME_CONFIG.width / 2,
       y: GAME_CONFIG.playerY,
@@ -136,6 +139,13 @@ export function triggerPunch(sim: SimulationState): void {
   emitSound(sim, "PUNCH");
 }
 
+export function submitRecordNickname(sim: SimulationState, nickname: string): void {
+  if (!sim.isNewBest) return;
+  const finalScore = Math.floor(sim.score);
+  sim.rankings = upsertRankingScore(sim.rankings, nickname, finalScore);
+  sim.isNewBest = false;
+}
+
 export function toHudSnapshot(sim: SimulationState, muted: boolean): HudSnapshot {
   return {
     status: sim.status,
@@ -146,6 +156,7 @@ export function toHudSnapshot(sim: SimulationState, muted: boolean): HudSnapshot
     multiplier: sim.multiplier,
     punchCooldown: Number(sim.punch.cooldown.toFixed(1)),
     muted,
+    isNewBest: sim.isNewBest,
     rankings: sim.rankings,
   };
 }
@@ -279,11 +290,12 @@ function checkHitAndApplyDamage(sim: SimulationState, m: MagpieEntity, dist: num
       sim.status = "GAMEOVER";
       emitSound(sim, "GAME_OVER");
       const finalScore = Math.floor(sim.score);
-      if (finalScore > sim.bestScore) {
+      const prevBest = loadBestScore();
+      if (finalScore > prevBest) {
         sim.bestScore = finalScore;
+        sim.isNewBest = true;
         saveBestScore(finalScore);
       }
-      sim.rankings = recordRankingScore(sim.rankings, finalScore);
     }
   }
 }

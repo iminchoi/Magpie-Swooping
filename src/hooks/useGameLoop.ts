@@ -25,6 +25,7 @@ function isSameHud(a: HudSnapshot, b: HudSnapshot): boolean {
     a.muted === b.muted &&
     a.isNewBest === b.isNewBest &&
     a.officeArrived === b.officeArrived &&
+    a.zone === b.zone &&
     a.rankings === b.rankings
   );
 }

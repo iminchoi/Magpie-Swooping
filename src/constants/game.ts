@@ -26,6 +26,12 @@ export const GAME_CONFIG = {
   skyCycleSeconds: 150,
   officeGoalScore: 10000,
   roadScrollSpeed: 0.95,
+  zoneThresholds: {
+    park: 1500,
+    eucalyptus: 4000,
+    downtown: 7000,
+    endless: 10000,
+  },
   maxRankings: 5,
   bestScoreStorageKey: "magpie_weave_best_v1",
   rankingStorageKey: "magpie_weave_ranking_v1",

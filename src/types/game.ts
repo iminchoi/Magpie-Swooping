@@ -1,5 +1,7 @@
 export type GameStatus = "READY" | "PLAYING" | "ARRIVED" | "GAMEOVER";
 
+export type CommuteZone = "SUBURB" | "PARK" | "EUCALYPTUS" | "DOWNTOWN" | "ENDLESS";
+
 export type MagpiePattern = "SINGLE" | "FEINT" | "DOUBLE_SWOOP";
 
 export type MagpiePhase =
@@ -85,6 +87,7 @@ export interface HudSnapshot {
   muted: boolean;
   isNewBest: boolean;
   officeArrived: boolean;
+  zone: CommuteZone;
   rankings: RankingEntry[];
 }
 
@@ -105,6 +108,7 @@ export interface SimulationState {
   nextMagpieId: number;
   isNewBest: boolean;
   officeArrived: boolean;
+  zone: CommuteZone;
   player: PlayerState;
   punch: PunchState;
   clouds: CloudEntity[];

@@ -1,5 +1,13 @@
 import { GAME_CONFIG } from "../constants/game";
-import type { HudSnapshot } from "../types/game";
+import type { CommuteZone, HudSnapshot } from "../types/game";
+
+const ZONE_LABELS: Record<CommuteZone, string> = {
+  SUBURB: "🏘️ 집 앞 주택가",
+  PARK: "🌿 호주 공원",
+  EUCALYPTUS: "🌳 유칼립투스 숲길",
+  DOWNTOWN: "🏙️ 도심 출근길",
+  ENDLESS: "🏢 출근 완료",
+};
 
 interface GameHudProps {
   hud: HudSnapshot;
@@ -49,7 +57,7 @@ export function GameHud({ hud, onToggleMute }: GameHudProps) {
       {/* 호주 자전거 출근길 진행 바 (10,000점 = 회사 도착) */}
       <div className="flex items-center gap-2 text-[11px] text-slate-300">
         <span className="shrink-0 font-semibold text-sky-300">
-          {hud.officeArrived ? "🏢 출근 완료" : "🚲 출근길"}
+          {ZONE_LABELS[hud.zone]}
         </span>
         <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-slate-900">
           <div

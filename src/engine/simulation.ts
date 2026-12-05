@@ -1,6 +1,7 @@
 import { GAME_CONFIG } from "../constants/game";
 import type {
   CloudEntity,
+  CommuteZone,
   HudSnapshot,
   InputState,
   MagpieEntity,
@@ -9,6 +10,22 @@ import type {
   SimulationState,
   SoundEvent,
 } from "../types/game";
+
+export function getCommuteZone(score: number): CommuteZone {
+  if (score >= GAME_CONFIG.zoneThresholds.endless) return "ENDLESS";
+  if (score >= GAME_CONFIG.zoneThresholds.downtown) return "DOWNTOWN";
+  if (score >= GAME_CONFIG.zoneThresholds.eucalyptus) return "EUCALYPTUS";
+  if (score >= GAME_CONFIG.zoneThresholds.park) return "PARK";
+  return "SUBURB";
+}
+
+const ZONE_ENTER_TOAST: Record<CommuteZone, string> = {
+  SUBURB: "",
+  PARK: "공원 자전거길 진입!",
+  EUCALYPTUS: "유칼립투스 숲길 진입!",
+  DOWNTOWN: "도심 출근길 진입! 회사 코앞!",
+  ENDLESS: "",
+};
 
 const MAX_NICKNAME_LENGTH = 12;
 
@@ -126,6 +143,7 @@ export function createInitialSimulation(
     nextMagpieId: 1,
     isNewBest: false,
     officeArrived: false,
+    zone: "SUBURB",
     player: {
       x: GAME_CONFIG.width / 2,
       y: GAME_CONFIG.playerY,
@@ -183,6 +201,7 @@ export function toHudSnapshot(sim: SimulationState, muted: boolean): HudSnapshot
     muted,
     isNewBest: sim.isNewBest,
     officeArrived: sim.officeArrived,
+    zone: sim.zone,
     rankings: sim.rankings,
   };
 }
@@ -200,18 +219,73 @@ function clampTargetX(rawX: number): number {
   return Math.max(72, Math.min(GAME_CONFIG.width - 72, rawX));
 }
 
-function pickPattern(elapsed: number): MagpiePattern {
+interface DifficultyParams {
+  speedMult: number;
+  spawnInterval: number;
+  warnTimer: number;
+  singleChance: number;
+  feintChance: number;
+}
+
+function getDifficultyParams(score: number): DifficultyParams {
+  const { park, eucalyptus, downtown, endless } = GAME_CONFIG.zoneThresholds;
+
+  if (score < park) {
+    const t = score / park;
+    return {
+      speedMult: 1.0 + t * 0.16,
+      spawnInterval: 1.28 - t * 0.14,
+      warnTimer: 0.78 - t * 0.06,
+      singleChance: 0.8,
+      feintChance: 0.2,
+    };
+  }
+  if (score < eucalyptus) {
+    const t = (score - park) / (eucalyptus - park);
+    return {
+      speedMult: 1.18 + t * 0.22,
+      spawnInterval: 1.12 - t * 0.14,
+      warnTimer: 0.7 - t * 0.06,
+      singleChance: 0.5,
+      feintChance: 0.38,
+    };
+  }
+  if (score < downtown) {
+    const t = (score - eucalyptus) / (downtown - eucalyptus);
+    return {
+      speedMult: 1.4 + t * 0.25,
+      spawnInterval: 0.96 - t * 0.14,
+      warnTimer: 0.62 - t * 0.06,
+      singleChance: 0.32,
+      feintChance: 0.36,
+    };
+  }
+  if (score < endless) {
+    const t = (score - downtown) / (endless - downtown);
+    return {
+      speedMult: 1.65 + t * 0.3,
+      spawnInterval: 0.8 - t * 0.12,
+      warnTimer: 0.55 - t * 0.04,
+      singleChance: 0.25,
+      feintChance: 0.35,
+    };
+  }
+
+  // 10,000점 이후 퇴근길 무한 주행 (점수에 따라 완만하게 상한까지 상승)
+  const extraT = Math.min(1, (score - endless) / 10000);
+  return {
+    speedMult: 1.95 + extraT * 0.35,
+    spawnInterval: 0.66 - extraT * 0.12,
+    warnTimer: 0.5 - extraT * 0.05,
+    singleChance: 0.2,
+    feintChance: 0.38,
+  };
+}
+
+function pickPattern(params: DifficultyParams): MagpiePattern {
   const roll = Math.random();
-  if (elapsed < 6) {
-    return roll < 0.75 ? "SINGLE" : "FEINT";
-  }
-  if (elapsed < 15) {
-    if (roll < 0.45) return "SINGLE";
-    if (roll < 0.75) return "FEINT";
-    return "DOUBLE_SWOOP";
-  }
-  if (roll < 0.3) return "SINGLE";
-  if (roll < 0.65) return "FEINT";
+  if (roll < params.singleChance) return "SINGLE";
+  if (roll < params.singleChance + params.feintChance) return "FEINT";
   return "DOUBLE_SWOOP";
 }
 
@@ -234,9 +308,8 @@ function configureSwoopLeg(
   m.nearMissChecked = false;
 }
 
-function spawnMagpie(sim: SimulationState): void {
-  const difficulty = Math.min(1 + sim.elapsed / 35, 2.6);
-  const pattern = pickPattern(sim.elapsed);
+function spawnMagpie(sim: SimulationState, params: DifficultyParams): void {
+  const pattern = pickPattern(params);
   const fromLeft = Math.random() < 0.5;
   const startX = fromLeft ? -30 : GAME_CONFIG.width + 30;
   const startY = 85 + Math.random() * 85;
@@ -260,10 +333,10 @@ function spawnMagpie(sim: SimulationState): void {
     ctrlY: Math.min(startY, targetY) - 65,
     feintPointX: startX,
     feintPointY: startY,
-    warnTimer: Math.max(0.45, 0.84 - difficulty * 0.11),
+    warnTimer: params.warnTimer,
     coilTimer: 0,
     swoopProgress: 0,
-    swoopSpeed: (pattern === "DOUBLE_SWOOP" ? 1.65 : 1.55) * difficulty,
+    swoopSpeed: (pattern === "DOUBLE_SWOOP" ? 1.62 : 1.52) * params.speedMult,
     hitDone: false,
     nearMissChecked: false,
     wingPhase: Math.random() * Math.PI * 2,
@@ -419,14 +492,25 @@ export function stepSimulation(sim: SimulationState, input: InputState, dt: numb
 
   sim.player.weaveAngle = (sim.player.vx / GAME_CONFIG.playerMaxSpeed) * 0.28;
 
-  // 스폰 스케줄링
+  // 점수 구간별 출근 존 업데이트 & 구간 진입 안내
+  const nextZone = getCommuteZone(sim.score);
+  if (nextZone !== sim.zone) {
+    sim.zone = nextZone;
+    const zoneMsg = ZONE_ENTER_TOAST[nextZone];
+    if (zoneMsg) {
+      setToast(sim, zoneMsg, 1.3);
+    }
+  }
+
+  // 스폰 스케줄링 (점수 구간별 난이도)
   sim.spawnTimer -= dt;
   if (sim.spawnTimer <= 0) {
-    spawnMagpie(sim);
+    const diffParams = getDifficultyParams(sim.score);
+    spawnMagpie(sim, diffParams);
     const patternExtraDelay =
-      sim.magpies[sim.magpies.length - 1]?.pattern === "DOUBLE_SWOOP" ? 0.25 : 0;
-    const baseInterval = Math.max(0.46, 1.18 - sim.elapsed * 0.017) + patternExtraDelay;
-    sim.spawnTimer = baseInterval * (0.78 + Math.random() * 0.44);
+      sim.magpies[sim.magpies.length - 1]?.pattern === "DOUBLE_SWOOP" ? 0.22 : 0;
+    const baseInterval = diffParams.spawnInterval + patternExtraDelay;
+    sim.spawnTimer = baseInterval * (0.82 + Math.random() * 0.36);
   }
 
   // 맥파이 상태 머신 업데이트

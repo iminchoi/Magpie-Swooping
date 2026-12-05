@@ -157,60 +157,97 @@ export function MagpieDodgeGame() {
           )}
 
           {hud.status === "GAMEOVER" && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center rounded-[14px] bg-slate-950/80 p-6 text-center">
-              <h2 className="text-3xl font-bold text-rose-400">공격 당함! (GAME OVER)</h2>
-              <p className="mt-3 text-base text-slate-200">
-                최종 점수: <strong>{hud.score}</strong>
-              </p>
+            <div
+              className="absolute inset-0 flex flex-col items-center justify-between rounded-[14px] px-6 pt-10 pb-5 text-center"
+              style={{
+                background:
+                  "linear-gradient(180deg, rgba(15, 23, 42, 0.78) 0%, rgba(15, 23, 42, 0.45) 48%, rgba(15, 23, 42, 0.78) 100%)",
+              }}
+            >
+              {/* 상단 타이틀 위계 (오프닝과 통일) */}
+              <div className="flex flex-col items-center">
+                <span className="text-[10px] font-semibold tracking-[0.26em] text-rose-400/90 drop-shadow-[0_1px_4px_rgba(15,23,42,0.5)]">
+                  GAME OVER
+                </span>
+                <h2 className="mt-2 whitespace-nowrap text-[32px] leading-none font-black tracking-tight text-white drop-shadow-[0_3px_14px_rgba(15,23,42,0.55)] sm:text-[36px]">
+                  머리를 쪼였습니다
+                </h2>
+                <div className="mt-3.5 h-[2px] w-10 rounded-full bg-white/60" />
+              </div>
 
-              {hud.isNewBest && (
-                <form
-                  onSubmit={handleNicknameSubmit}
-                  className="mt-4 flex w-full max-w-[320px] flex-col gap-2 rounded-xl border border-amber-400/40 bg-slate-900/90 p-3"
-                >
-                  <span className="text-xs font-bold text-amber-300">
-                    🎉 TOP 5 기록 달성! 랭킹에 닉네임을 등록해보세요!
+              {/* 중앙 점수 표시 + (신기록/TOP 5 달성 시) 닉네임 등록 */}
+              <div className="flex w-full flex-col items-center">
+                <span className="text-xs font-semibold tracking-[0.2em] text-slate-300/80">
+                  FINAL SCORE
+                </span>
+                <strong className="mt-1.5 text-5xl font-extrabold tabular-nums tracking-tight text-white drop-shadow-[0_4px_16px_rgba(15,23,42,0.6)]">
+                  {hud.score.toLocaleString()}
+                </strong>
+                <div className="mt-2 flex items-center justify-center gap-2">
+                  <span className="text-xs font-medium tabular-nums tracking-[0.12em] text-slate-300/85">
+                    BEST {hud.bestScore.toLocaleString()}
                   </span>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      maxLength={12}
-                      value={nickname}
-                      onChange={(e) => {
-                        setNickname(e.target.value);
-                        if (nicknameError) setNicknameError(null);
-                      }}
-                      placeholder="닉네임 (2~12자)"
-                      autoFocus
-                      className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-slate-50 placeholder-slate-500 outline-none focus:border-sky-400"
-                    />
-                    <button
-                      type="submit"
-                      disabled={isSubmitting}
-                      className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-300 disabled:opacity-50"
-                    >
-                      {isSubmitting ? "등록중" : "등록"}
-                    </button>
-                  </div>
-                  {nicknameError && (
-                    <p className="text-left text-[11px] font-medium text-rose-400">
-                      {nicknameError}
-                    </p>
+                  {(hud.isNewBest || (hud.score > 0 && hud.score >= hud.bestScore)) && (
+                    <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold tracking-[0.12em] text-amber-300 ring-1 ring-amber-400/45">
+                      NEW RECORD
+                    </span>
                   )}
-                  <p className="text-left text-[11px] leading-snug text-slate-400">
-                    2~12자의 한글, 영문, 숫자로 입력!
-                  </p>
-                </form>
-              )}
+                </div>
 
-              <p className="mt-3 text-sm text-slate-400">클릭 또는 스페이스바로 재시작</p>
-              <button
-                type="button"
-                onClick={startOrRestart}
-                className="mt-3 rounded-lg bg-sky-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-sky-400"
-              >
-                다시 플레이
-              </button>
+                {hud.isNewBest && (
+                  <form
+                    onSubmit={handleNicknameSubmit}
+                    className="mt-4 flex w-full max-w-[300px] flex-col gap-2 rounded-xl border border-white/15 bg-slate-950/70 p-3 backdrop-blur-sm"
+                  >
+                    <span className="text-xs font-bold text-amber-300">
+                      🎉 TOP 5 기록 달성! 랭킹에 닉네임을 등록해보세요!
+                    </span>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        maxLength={12}
+                        value={nickname}
+                        onChange={(e) => {
+                          setNickname(e.target.value);
+                          if (nicknameError) setNicknameError(null);
+                        }}
+                        placeholder="닉네임 (2~12자)"
+                        autoFocus
+                        className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950/90 px-3 py-1.5 text-sm text-slate-50 placeholder-slate-500 outline-none focus:border-sky-400"
+                      />
+                      <button
+                        type="submit"
+                        disabled={isSubmitting}
+                        className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-300 disabled:opacity-50"
+                      >
+                        {isSubmitting ? "등록중" : "등록"}
+                      </button>
+                    </div>
+                    {nicknameError && (
+                      <p className="text-left text-[11px] font-medium text-rose-400">
+                        {nicknameError}
+                      </p>
+                    )}
+                    <p className="text-left text-[11px] leading-snug text-slate-400">
+                      2~12자의 한글, 영문, 숫자로 입력!
+                    </p>
+                  </form>
+                )}
+              </div>
+
+              {/* 하단 CTA 버튼 그룹 (오프닝과 완전 통일) */}
+              <div className="flex flex-col items-center gap-2">
+                <button
+                  type="button"
+                  onClick={startOrRestart}
+                  className="rounded-full bg-white px-8 py-2.5 text-sm font-bold text-slate-950 shadow-lg transition hover:bg-slate-100 active:scale-95"
+                >
+                  다시 도전
+                </button>
+                <p className="text-[11px] font-semibold tracking-[0.18em] text-white/75 drop-shadow-[0_1px_4px_rgba(15,23,42,0.5)]">
+                  SPACE / CLICK TO RESTART
+                </p>
+              </div>
             </div>
           )}
         </div>

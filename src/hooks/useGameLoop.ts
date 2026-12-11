@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 import { MagpieSoundEngine } from "../audio/soundEngine";
+import { GAME_CONFIG } from "../constants/game";
 import { renderSimulation } from "../engine/renderer";
 import {
   continueAfterArrival,
   createInitialSimulation,
+  saveSavedNickname,
   stepSimulation,
   submitRecordNickname,
   toHudSnapshot,
@@ -24,6 +26,7 @@ function isSameHud(a: HudSnapshot, b: HudSnapshot): boolean {
     a.punchCooldown === b.punchCooldown &&
     a.muted === b.muted &&
     a.isNewBest === b.isNewBest &&
+    a.savedNickname === b.savedNickname &&
     a.officeArrived === b.officeArrived &&
     a.zone === b.zone &&
     a.rankings === b.rankings
@@ -34,6 +37,7 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
   const soundRef = useRef<MagpieSoundEngine>(new MagpieSoundEngine());
   const simRef = useRef<SimulationState>(createInitialSimulation("READY"));
   const globalRankingsRef = useRef<RankingEntry[] | null>(null);
+  const autoSubmittedRef = useRef(false);
   const inputRef = useRef<InputState>({ left: false, right: false });
   const pointerStartRef = useRef<{ x: number; y: number; punched: boolean } | null>(null);
   const hudRef = useRef<HudSnapshot>(
@@ -67,6 +71,7 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
       nextSim.bestScore = Math.max(nextSim.bestScore, globalTop);
     }
     simRef.current = nextSim;
+    autoSubmittedRef.current = false;
     inputRef.current = { left: false, right: false };
     flushSoundsAndHud();
   }, [flushSoundsAndHud]);
@@ -74,6 +79,7 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
   const resumeEndless = useCallback(() => {
     soundRef.current.unlock();
     continueAfterArrival(simRef.current);
+    autoSubmittedRef.current = false;
     inputRef.current = { left: false, right: false };
     flushSoundsAndHud();
   }, [flushSoundsAndHud]);
@@ -97,11 +103,12 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
       const res = await submitGlobalRanking(validation.normalized, finalScore);
 
       if (res.ok) {
+        saveSavedNickname(validation.normalized);
+        simRef.current.savedNickname = validation.normalized;
         globalRankingsRef.current = res.data.rankings;
         simRef.current.rankings = res.data.rankings;
         const globalTop = res.data.rankings[0]?.score ?? 0;
         simRef.current.bestScore = Math.max(simRef.current.bestScore, globalTop);
-        simRef.current.isNewBest = false;
         flushSoundsAndHud();
         return { ok: true };
       }
@@ -242,6 +249,24 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
       lastTime = now;
 
       stepSimulation(simRef.current, inputRef.current, dt);
+
+      const sim = simRef.current;
+      if (
+        (sim.status === "GAMEOVER" || sim.status === "ARRIVED") &&
+        !autoSubmittedRef.current &&
+        sim.savedNickname
+      ) {
+        autoSubmittedRef.current = true;
+        const finalScore = Math.floor(sim.score);
+        const lowestTopScore =
+          sim.rankings.length >= GAME_CONFIG.maxRankings
+            ? sim.rankings[sim.rankings.length - 1].score
+            : 0;
+        if (finalScore > 0 && (sim.isNewBest || finalScore > lowestTopScore)) {
+          void submitNickname(sim.savedNickname);
+        }
+      }
+
       flushSoundsAndHud();
 
       const canvas = canvasRef.current;
@@ -255,7 +280,7 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
 
     rafId = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(rafId);
-  }, [canvasRef, flushSoundsAndHud]);
+  }, [canvasRef, flushSoundsAndHud, submitNickname]);
 
   return {
     hud,

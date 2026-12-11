@@ -101,7 +101,7 @@ export function MagpieDodgeGame() {
                 현재 점수: <strong>{hud.score.toLocaleString()}점</strong>
               </p>
 
-              {hud.isNewBest && (
+              {hud.isNewBest && !hud.savedNickname && (
                 <form
                   onSubmit={handleNicknameSubmit}
                   className="mt-4 flex w-full max-w-[320px] flex-col gap-2 rounded-xl border border-amber-400/40 bg-slate-900/90 p-3"
@@ -135,6 +135,12 @@ export function MagpieDodgeGame() {
                     </p>
                   )}
                 </form>
+              )}
+
+              {hud.savedNickname && hud.isNewBest && (
+                <p className="mt-3 text-xs font-semibold text-emerald-300/90">
+                  ✓ {hud.savedNickname} 님 랭킹 자동 반영
+                </p>
               )}
 
               <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
@@ -194,7 +200,7 @@ export function MagpieDodgeGame() {
                   )}
                 </div>
 
-                {hud.isNewBest && (
+                {hud.isNewBest && !hud.savedNickname && (
                   <form
                     onSubmit={handleNicknameSubmit}
                     className="mt-4 flex w-full max-w-[300px] flex-col gap-2 rounded-xl border border-white/15 bg-slate-950/70 p-3 backdrop-blur-sm"
@@ -232,6 +238,12 @@ export function MagpieDodgeGame() {
                       2~12자의 한글, 영문, 숫자로 입력!
                     </p>
                   </form>
+                )}
+
+                {hud.savedNickname && hud.isNewBest && (
+                  <p className="mt-2.5 text-xs font-semibold text-emerald-300/90">
+                    ✓ {hud.savedNickname} 님 랭킹 자동 반영
+                  </p>
                 )}
               </div>
 

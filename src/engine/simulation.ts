@@ -39,6 +39,28 @@ function sanitizeNickname(value: string): string {
   return value.trim().slice(0, MAX_NICKNAME_LENGTH);
 }
 
+export function loadSavedNickname(): string | null {
+  try {
+    const raw = localStorage.getItem(GAME_CONFIG.nicknameStorageKey);
+    if (!raw) return null;
+    const trimmed = sanitizeNickname(raw);
+    return trimmed || null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSavedNickname(nickname: string): void {
+  try {
+    const trimmed = sanitizeNickname(nickname);
+    if (trimmed) {
+      localStorage.setItem(GAME_CONFIG.nicknameStorageKey, trimmed);
+    }
+  } catch {
+    // 스토리지 접근 불가 환경 무시
+  }
+}
+
 export function loadBestScore(): number {
   try {
     return sanitizeScore(localStorage.getItem(GAME_CONFIG.bestScoreStorageKey));
@@ -142,6 +164,7 @@ export function createInitialSimulation(
     spawnTimer: 0.6,
     nextMagpieId: 1,
     isNewBest: false,
+    savedNickname: loadSavedNickname(),
     officeArrived: false,
     zone: "SUBURB",
     player: {
@@ -174,10 +197,14 @@ export function triggerPunch(sim: SimulationState): void {
 }
 
 export function submitRecordNickname(sim: SimulationState, nickname: string): void {
+  const sanitized = sanitizeNickname(nickname);
+  if (sanitized) {
+    saveSavedNickname(sanitized);
+    sim.savedNickname = sanitized;
+  }
   if (!sim.isNewBest) return;
   const finalScore = Math.floor(sim.score);
-  sim.rankings = upsertRankingScore(sim.rankings, nickname, finalScore);
-  sim.isNewBest = false;
+  sim.rankings = upsertRankingScore(sim.rankings, sanitized || nickname, finalScore);
 }
 
 export function continueAfterArrival(sim: SimulationState): void {
@@ -200,6 +227,7 @@ export function toHudSnapshot(sim: SimulationState, muted: boolean): HudSnapshot
     punchCooldown: Number(sim.punch.cooldown.toFixed(1)),
     muted,
     isNewBest: sim.isNewBest,
+    savedNickname: sim.savedNickname,
     officeArrived: sim.officeArrived,
     zone: sim.zone,
     rankings: sim.rankings,
@@ -231,14 +259,14 @@ function getDifficultyParams(score: number): DifficultyParams {
   const { park, eucalyptus, downtown, endless } = GAME_CONFIG.zoneThresholds;
 
   if (score < park) {
-    // 0 ~ 1,500점: 집 앞 주택가 (편안한 입문 워밍업)
+    // 0 ~ 1,500점: 집 앞 주택가 (경쾌한 입문 워밍업)
     const t = score / park;
     return {
-      speedMult: 0.72 + t * 0.12,
-      spawnInterval: 1.88 - t * 0.18,
-      warnTimer: 0.96 - t * 0.06,
-      singleChance: 0.95,
-      feintChance: 0.05,
+      speedMult: 0.86 + t * 0.12,
+      spawnInterval: 1.6 - t * 0.18,
+      warnTimer: 0.88 - t * 0.06,
+      singleChance: 0.85,
+      feintChance: 0.15,
     };
   }
   if (score < eucalyptus) {

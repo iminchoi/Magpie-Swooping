@@ -35,5 +35,6 @@ export const GAME_CONFIG = {
   maxRankings: 5,
   bestScoreStorageKey: "magpie_weave_best_v1",
   rankingStorageKey: "magpie_weave_ranking_v1",
+  nicknameStorageKey: "magpie_weave_nickname_v1",
   muteStorageKey: "magpie_weave_muted_v1",
 } as const;

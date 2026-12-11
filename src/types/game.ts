@@ -86,6 +86,7 @@ export interface HudSnapshot {
   punchCooldown: number;
   muted: boolean;
   isNewBest: boolean;
+  savedNickname: string | null;
   officeArrived: boolean;
   zone: CommuteZone;
   rankings: RankingEntry[];
@@ -107,6 +108,7 @@ export interface SimulationState {
   spawnTimer: number;
   nextMagpieId: number;
   isNewBest: boolean;
+  savedNickname: string | null;
   officeArrived: boolean;
   zone: CommuteZone;
   player: PlayerState;

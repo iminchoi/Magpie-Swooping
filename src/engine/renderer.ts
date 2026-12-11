@@ -2236,10 +2236,14 @@ function drawMagpie(ctx: CanvasRenderingContext2D, m: MagpieEntity): void {
   }
 }
 
-export function renderSimulation(ctx: CanvasRenderingContext2D, sim: SimulationState): void {
+export function renderSimulation(
+  ctx: CanvasRenderingContext2D,
+  sim: SimulationState,
+  options?: { screenShake?: boolean }
+): void {
   ctx.save();
 
-  if (sim.shake > 0) {
+  if (options?.screenShake !== false && sim.status !== "PAUSED" && sim.shake > 0) {
     ctx.translate((Math.random() - 0.5) * sim.shake, (Math.random() - 0.5) * sim.shake);
   }
 

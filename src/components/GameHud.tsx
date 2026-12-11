@@ -12,24 +12,26 @@ const ZONE_LABELS: Record<CommuteZone, string> = {
 interface GameHudProps {
   hud: HudSnapshot;
   onToggleMute: () => void;
+  onTogglePause: () => void;
 }
 
-export function GameHud({ hud, onToggleMute }: GameHudProps) {
+export function GameHud({ hud, onToggleMute, onTogglePause }: GameHudProps) {
   const isPunchReady = hud.punchCooldown <= 0;
   const commutePct = Math.min(100, Math.round((hud.score / GAME_CONFIG.officeGoalScore) * 100));
+  const canPause = hud.status === "PLAYING" || hud.status === "PAUSED";
 
   return (
-    <div className="mb-2.5 flex w-full max-w-[480px] flex-col gap-2 rounded-[10px] bg-slate-800 px-3.5 py-2.5 text-sm text-slate-50">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-3">
+    <div className="mb-2 flex w-full flex-col gap-1.5 rounded-[10px] bg-slate-800 px-3 py-2 text-xs text-slate-50 sm:mb-2.5 sm:gap-2 sm:px-3.5 sm:py-2.5 sm:text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <div className="flex items-center gap-2.5 sm:gap-3">
           <span>
-            점수: <strong className="text-sky-400">{hud.score}</strong>
+            점수: <strong className="tabular-nums text-sky-400">{hud.score}</strong>
+          </span>
+          <span className="hidden sm:inline">
+            최고: <strong className="tabular-nums text-sky-400">{hud.bestScore}</strong>
           </span>
           <span>
-            최고: <strong className="text-sky-400">{hud.bestScore}</strong>
-          </span>
-          <span>
-            HP: <strong className="text-sky-400">{hud.hp}</strong>
+            HP: <strong className="tabular-nums text-sky-400">{hud.hp}</strong>
           </span>
           <span>
             펀치:{" "}
@@ -39,18 +41,33 @@ export function GameHud({ hud, onToggleMute }: GameHudProps) {
           </span>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <span className="rounded bg-slate-900 px-2 py-0.5 text-xs font-semibold text-amber-300">
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <span className="rounded bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-amber-300 sm:text-xs">
             {hud.combo}콤보 · {hud.multiplier.toFixed(1)}x
           </span>
+
           <button
             type="button"
             onClick={onToggleMute}
-            className="rounded bg-slate-700 px-2.5 py-1 text-xs font-medium text-slate-100 hover:bg-slate-600"
+            className="flex h-7 w-7 items-center justify-center rounded-md bg-slate-700 text-xs font-medium text-slate-100 transition hover:bg-slate-600 active:scale-95 sm:h-auto sm:w-auto sm:px-2.5 sm:py-1"
             title="음소거 토글 (단축키 M)"
+            aria-label={hud.muted ? "사운드 켜기" : "음소거"}
           >
-            {hud.muted ? "음소거됨" : "사운드 ON"}
+            <span className="sm:hidden">{hud.muted ? "🔇" : "🔊"}</span>
+            <span className="hidden sm:inline">{hud.muted ? "음소거됨" : "사운드 ON"}</span>
           </button>
+
+          {canPause && (
+            <button
+              type="button"
+              onClick={onTogglePause}
+              className="flex h-7 w-7 items-center justify-center rounded-md border border-white/20 bg-white/10 text-xs font-bold text-white transition hover:bg-white/20 active:scale-95"
+              title="일시정지 (단축키 ESC)"
+              aria-label={hud.status === "PAUSED" ? "게임 계속하기" : "일시정지"}
+            >
+              {hud.status === "PAUSED" ? "▶" : "⏸"}
+            </button>
+          )}
         </div>
       </div>
 

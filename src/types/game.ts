@@ -1,4 +1,15 @@
-export type GameStatus = "READY" | "PLAYING" | "ARRIVED" | "GAMEOVER";
+export type GameStatus = "READY" | "PLAYING" | "PAUSED" | "ARRIVED" | "GAMEOVER";
+
+export type DisplayScaleMode = "auto" | "compact" | "large";
+
+export type MobileControlMode = "touch" | "buttons";
+
+export interface GameSettings {
+  volume: number; // 0 ~ 100
+  displayScale: DisplayScaleMode;
+  mobileControl: MobileControlMode;
+  screenShake: boolean;
+}
 
 export type CommuteZone = "SUBURB" | "PARK" | "EUCALYPTUS" | "DOWNTOWN" | "ENDLESS";
 

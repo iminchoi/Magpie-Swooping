@@ -207,6 +207,16 @@ export function submitRecordNickname(sim: SimulationState, nickname: string): vo
   sim.rankings = upsertRankingScore(sim.rankings, sanitized || nickname, finalScore);
 }
 
+export function pauseSimulation(sim: SimulationState): void {
+  if (sim.status !== "PLAYING") return;
+  sim.status = "PAUSED";
+}
+
+export function resumeSimulation(sim: SimulationState): void {
+  if (sim.status !== "PAUSED") return;
+  sim.status = "PLAYING";
+}
+
 export function continueAfterArrival(sim: SimulationState): void {
   if (sim.status !== "ARRIVED") return;
   sim.status = "PLAYING";
@@ -462,6 +472,10 @@ function awardNearMiss(sim: SimulationState, m: MagpieEntity, dist: number): voi
 }
 
 export function stepSimulation(sim: SimulationState, input: InputState, dt: number): void {
+  if (sim.status === "PAUSED") {
+    return;
+  }
+
   // 구름은 대기/게임오버 상태에서도 자연스럽게 흘러감
   for (const cloud of sim.clouds) {
     cloud.x += cloud.speed * dt;

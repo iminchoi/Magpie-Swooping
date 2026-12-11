@@ -31,29 +31,65 @@ function createDistortionCurve(amount = 42): Float32Array<ArrayBuffer> {
 
 export class MagpieSoundEngine {
   private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
   private distortionCurve: Float32Array<ArrayBuffer> | null = null;
   private muted: boolean;
+  private volume: number; // 0 ~ 1
 
-  constructor(initialMuted = loadMutedPreference()) {
+  constructor(initialMuted = loadMutedPreference(), initialVolumePercent = 80) {
     this.muted = initialMuted;
+    this.volume = Math.max(0, Math.min(1, initialVolumePercent / 100));
   }
 
   public isMuted(): boolean {
-    return this.muted;
+    return this.muted || this.volume <= 0;
   }
 
   public setMuted(nextMuted: boolean): void {
     this.muted = nextMuted;
     saveMutedPreference(nextMuted);
+    this.syncMasterGain();
+  }
+
+  public setVolume(volumePercent: number): void {
+    const clamped = Math.max(0, Math.min(100, Math.round(volumePercent)));
+    this.volume = clamped / 100;
+    if (clamped === 0 && !this.muted) {
+      this.muted = true;
+      saveMutedPreference(true);
+    } else if (clamped > 0 && this.muted) {
+      this.muted = false;
+      saveMutedPreference(false);
+    }
+    this.syncMasterGain();
   }
 
   public toggleMute(): boolean {
+    if (this.muted && this.volume <= 0) {
+      this.volume = 0.8;
+    }
     this.setMuted(!this.muted);
     return this.muted;
   }
 
+  private syncMasterGain(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const target = this.muted ? 0 : this.volume;
+    this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.015);
+  }
+
+  private getOutputNode(): AudioNode | null {
+    if (!this.ctx) return null;
+    if (!this.masterGain) {
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.setValueAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime);
+      this.masterGain.connect(this.ctx.destination);
+    }
+    return this.masterGain;
+  }
+
   public unlock(): void {
-    if (this.muted || typeof window === "undefined") return;
+    if (this.isMuted() || typeof window === "undefined") return;
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -61,14 +97,16 @@ export class MagpieSoundEngine {
 
     if (!this.ctx) {
       this.ctx = new AudioCtx();
+      this.getOutputNode();
     }
     if (this.ctx.state === "suspended") {
       void this.ctx.resume();
     }
+    this.syncMasterGain();
   }
 
   public play(event: SoundEvent, _combo = 0): void {
-    if (this.muted) return;
+    if (this.isMuted()) return;
     this.unlock();
     if (!this.ctx) return;
 
@@ -140,7 +178,8 @@ export class MagpieSoundEngine {
   }
 
   private playArrivalFanfare(startTime: number): void {
-    if (!this.ctx) return;
+    const dest = this.getOutputNode();
+    if (!this.ctx || !dest) return;
     const notes = [
       { freq: 523.25, offset: 0, duration: 0.14 },
       { freq: 659.25, offset: 0.11, duration: 0.14 },
@@ -156,14 +195,15 @@ export class MagpieSoundEngine {
       gain.gain.linearRampToValueAtTime(0.16, startTime + n.offset + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, startTime + n.offset + n.duration);
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(dest);
       osc.start(startTime + n.offset);
       osc.stop(startTime + n.offset + n.duration + 0.02);
     }
   }
 
   private playPunchWhoosh(startTime: number): void {
-    if (!this.ctx) return;
+    const dest = this.getOutputNode();
+    if (!this.ctx || !dest) return;
     const duration = 0.11;
     const bufLen = Math.max(1, Math.floor(this.ctx.sampleRate * duration));
     const buffer = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
@@ -188,14 +228,15 @@ export class MagpieSoundEngine {
 
     noise.connect(filter);
     filter.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(dest);
 
     noise.start(startTime);
     noise.stop(startTime + duration + 0.01);
   }
 
   private playPunchImpact(startTime: number): void {
-    if (!this.ctx) return;
+    const dest = this.getOutputNode();
+    if (!this.ctx || !dest) return;
 
     // 1) 묵직한 저음 타격감 (바디 펀치 덤프)
     const thudOsc = this.ctx.createOscillator();
@@ -209,7 +250,7 @@ export class MagpieSoundEngine {
     thudGain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.13);
 
     thudOsc.connect(thudGain);
-    thudGain.connect(this.ctx.destination);
+    thudGain.connect(dest);
     thudOsc.start(startTime);
     thudOsc.stop(startTime + 0.14);
 
@@ -237,7 +278,7 @@ export class MagpieSoundEngine {
 
     noise.connect(filter);
     filter.connect(snapGain);
-    snapGain.connect(this.ctx.destination);
+    snapGain.connect(dest);
     noise.start(startTime);
     noise.stop(startTime + snapDur + 0.01);
   }
@@ -253,7 +294,8 @@ export class MagpieSoundEngine {
       gain: number;
     }>
   ): void {
-    if (!this.ctx) return;
+    const dest = this.getOutputNode();
+    if (!this.ctx || !dest) return;
     if (!this.distortionCurve) {
       this.distortionCurve = createDistortionCurve(48);
     }
@@ -323,7 +365,7 @@ export class MagpieSoundEngine {
 
       shaper.connect(filter);
       filter.connect(masterGain);
-      masterGain.connect(this.ctx.destination);
+      masterGain.connect(dest);
 
       oscA.start(t0);
       oscB.start(t0);

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
-import { MagpieSoundEngine } from "../audio/soundEngine";
+import { loadMutedPreference, MagpieSoundEngine } from "../audio/soundEngine";
 import { GAME_CONFIG } from "../constants/game";
 import { renderSimulation } from "../engine/renderer";
 import {
   continueAfterArrival,
   createInitialSimulation,
+  pauseSimulation,
+  resumeSimulation,
   saveSavedNickname,
   stepSimulation,
   submitRecordNickname,
@@ -12,8 +14,15 @@ import {
   triggerPunch,
 } from "../engine/simulation";
 import { fetchGlobalRankings, submitGlobalRanking } from "../services/rankingApi";
-import type { HudSnapshot, InputState, RankingEntry, SimulationState } from "../types/game";
+import type {
+  GameSettings,
+  HudSnapshot,
+  InputState,
+  RankingEntry,
+  SimulationState,
+} from "../types/game";
 import { validateNickname } from "../utils/nicknameFilter";
+import { loadGameSettings, saveGameSettings } from "../utils/settings";
 
 function isSameHud(a: HudSnapshot, b: HudSnapshot): boolean {
   return (
@@ -34,7 +43,14 @@ function isSameHud(a: HudSnapshot, b: HudSnapshot): boolean {
 }
 
 export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
-  const soundRef = useRef<MagpieSoundEngine>(new MagpieSoundEngine());
+  const [settings, setSettings] = useState<GameSettings>(() => loadGameSettings());
+  const settingsRef = useRef<GameSettings>(settings);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsOpenRef = useRef(false);
+
+  const soundRef = useRef<MagpieSoundEngine>(
+    new MagpieSoundEngine(loadMutedPreference(), settings.volume)
+  );
   const simRef = useRef<SimulationState>(createInitialSimulation("READY"));
   const globalRankingsRef = useRef<RankingEntry[] | null>(null);
   const autoSubmittedRef = useRef(false);
@@ -62,6 +78,27 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
     }
   }, []);
 
+  const syncSettingsOpen = useCallback((open: boolean) => {
+    settingsOpenRef.current = open;
+    setSettingsOpen(open);
+  }, []);
+
+  const updateSettings = useCallback(
+    (patch: Partial<GameSettings>) => {
+      setSettings((prev) => {
+        const next: GameSettings = { ...prev, ...patch };
+        settingsRef.current = next;
+        saveGameSettings(next);
+        if (typeof patch.volume === "number") {
+          soundRef.current.setVolume(next.volume);
+        }
+        return next;
+      });
+      flushSoundsAndHud();
+    },
+    [flushSoundsAndHud]
+  );
+
   const startOrRestart = useCallback(() => {
     soundRef.current.unlock();
     const nextSim = createInitialSimulation("PLAYING");
@@ -73,21 +110,87 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
     simRef.current = nextSim;
     autoSubmittedRef.current = false;
     inputRef.current = { left: false, right: false };
+    syncSettingsOpen(false);
+    flushSoundsAndHud();
+  }, [flushSoundsAndHud, syncSettingsOpen]);
+
+  const goToTitle = useCallback(() => {
+    const nextSim = createInitialSimulation("READY");
+    if (globalRankingsRef.current) {
+      nextSim.rankings = globalRankingsRef.current;
+      const globalTop = globalRankingsRef.current[0]?.score ?? 0;
+      nextSim.bestScore = Math.max(nextSim.bestScore, globalTop);
+    }
+    simRef.current = nextSim;
+    autoSubmittedRef.current = false;
+    inputRef.current = { left: false, right: false };
+    syncSettingsOpen(false);
+    flushSoundsAndHud();
+  }, [flushSoundsAndHud, syncSettingsOpen]);
+
+  const pauseGame = useCallback(() => {
+    if (simRef.current.status !== "PLAYING") return;
+    pauseSimulation(simRef.current);
+    inputRef.current = { left: false, right: false };
+    pointerStartRef.current = null;
     flushSoundsAndHud();
   }, [flushSoundsAndHud]);
+
+  const resumeGame = useCallback(() => {
+    if (simRef.current.status !== "PAUSED") return;
+    soundRef.current.unlock();
+    syncSettingsOpen(false);
+    resumeSimulation(simRef.current);
+    inputRef.current = { left: false, right: false };
+    flushSoundsAndHud();
+  }, [flushSoundsAndHud, syncSettingsOpen]);
+
+  const togglePause = useCallback(() => {
+    if (settingsOpenRef.current) {
+      syncSettingsOpen(false);
+      return;
+    }
+    if (simRef.current.status === "PLAYING") {
+      pauseGame();
+    } else if (simRef.current.status === "PAUSED") {
+      resumeGame();
+    }
+  }, [pauseGame, resumeGame, syncSettingsOpen]);
+
+  const openSettings = useCallback(() => {
+    if (simRef.current.status === "PLAYING") {
+      pauseSimulation(simRef.current);
+      inputRef.current = { left: false, right: false };
+      pointerStartRef.current = null;
+      flushSoundsAndHud();
+    }
+    syncSettingsOpen(true);
+  }, [flushSoundsAndHud, syncSettingsOpen]);
+
+  const closeSettings = useCallback(() => {
+    syncSettingsOpen(false);
+  }, [syncSettingsOpen]);
 
   const resumeEndless = useCallback(() => {
     soundRef.current.unlock();
     continueAfterArrival(simRef.current);
     autoSubmittedRef.current = false;
     inputRef.current = { left: false, right: false };
+    syncSettingsOpen(false);
     flushSoundsAndHud();
-  }, [flushSoundsAndHud]);
+  }, [flushSoundsAndHud, syncSettingsOpen]);
 
   const toggleMute = useCallback(() => {
     const nextMuted = soundRef.current.toggleMute();
     if (!nextMuted) {
       soundRef.current.unlock();
+      if (settingsRef.current.volume === 0) {
+        const next: GameSettings = { ...settingsRef.current, volume: 80 };
+        settingsRef.current = next;
+        setSettings(next);
+        saveGameSettings(next);
+        soundRef.current.setVolume(80);
+      }
     }
     flushSoundsAndHud();
   }, [flushSoundsAndHud]);
@@ -124,14 +227,60 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
     [flushSoundsAndHud]
   );
 
+  const updateSavedNickname = useCallback(
+    (nickname: string): { ok: true; nickname: string } | { ok: false; error: string } => {
+      const validation = validateNickname(nickname);
+      if (!validation.valid) {
+        return { ok: false, error: validation.error ?? "올바른 닉네임을 입력해주세요." };
+      }
+      saveSavedNickname(validation.normalized);
+      simRef.current.savedNickname = validation.normalized;
+      flushSoundsAndHud();
+      return { ok: true, nickname: validation.normalized };
+    },
+    [flushSoundsAndHud]
+  );
+
+  const setMoveLeft = useCallback((pressed: boolean) => {
+    if (simRef.current.status !== "PLAYING") {
+      inputRef.current.left = false;
+      return;
+    }
+    soundRef.current.unlock();
+    inputRef.current.left = pressed;
+    if (pressed) inputRef.current.right = false;
+  }, []);
+
+  const setMoveRight = useCallback((pressed: boolean) => {
+    if (simRef.current.status !== "PLAYING") {
+      inputRef.current.right = false;
+      return;
+    }
+    soundRef.current.unlock();
+    inputRef.current.right = pressed;
+    if (pressed) inputRef.current.left = false;
+  }, []);
+
+  const triggerPunchAction = useCallback(() => {
+    if (simRef.current.status !== "PLAYING") return;
+    soundRef.current.unlock();
+    triggerPunch(simRef.current);
+    flushSoundsAndHud();
+  }, [flushSoundsAndHud]);
+
   const handleCanvasPointerDown = useCallback(
     (e: PointerEvent<HTMLCanvasElement>) => {
       soundRef.current.unlock();
-      if (simRef.current.status === "ARRIVED") {
+      if (settingsOpenRef.current) return;
+      if (simRef.current.status === "ARRIVED" || simRef.current.status === "PAUSED") {
         return;
       }
       if (simRef.current.status !== "PLAYING") {
         startOrRestart();
+        return;
+      }
+
+      if (settingsRef.current.mobileControl === "buttons") {
         return;
       }
 
@@ -152,6 +301,9 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
 
   const handleCanvasPointerMove = useCallback(
     (e: PointerEvent<HTMLCanvasElement>) => {
+      if (settingsRef.current.mobileControl === "buttons") {
+        return;
+      }
       const start = pointerStartRef.current;
       if (!start || start.punched || simRef.current.status !== "PLAYING") {
         return;
@@ -173,8 +325,28 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement
       ) {
+        if (e.code === "Escape" && settingsOpenRef.current) {
+          syncSettingsOpen(false);
+        }
         return;
       }
+
+      if (e.code === "Escape" || e.code === "KeyP") {
+        if (
+          settingsOpenRef.current ||
+          simRef.current.status === "PLAYING" ||
+          simRef.current.status === "PAUSED"
+        ) {
+          e.preventDefault();
+          togglePause();
+        }
+        return;
+      }
+
+      if (settingsOpenRef.current || simRef.current.status === "PAUSED") {
+        return;
+      }
+
       soundRef.current.unlock();
       if (e.code === "ArrowLeft" || e.code === "KeyA") {
         inputRef.current.left = true;
@@ -212,18 +384,26 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
       inputRef.current.right = false;
     };
 
+    const onVisibilityChange = () => {
+      if (document.hidden && simRef.current.status === "PLAYING") {
+        pauseGame();
+      }
+    };
+
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("pointerup", onPointerUp);
     window.addEventListener("pointercancel", onPointerUp);
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointercancel", onPointerUp);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [startOrRestart, toggleMute]);
+  }, [pauseGame, startOrRestart, syncSettingsOpen, toggleMute, togglePause]);
 
   useEffect(() => {
     let cancelled = false;
@@ -272,7 +452,9 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext("2d");
       if (ctx) {
-        renderSimulation(ctx, simRef.current);
+        renderSimulation(ctx, simRef.current, {
+          screenShake: settingsRef.current.screenShake,
+        });
       }
 
       rafId = requestAnimationFrame(frame);
@@ -284,10 +466,23 @@ export function useGameLoop(canvasRef: RefObject<HTMLCanvasElement | null>) {
 
   return {
     hud,
+    settings,
+    settingsOpen,
+    updateSettings,
+    openSettings,
+    closeSettings,
     startOrRestart,
+    goToTitle,
+    pauseGame,
+    resumeGame,
+    togglePause,
     resumeEndless,
     toggleMute,
     submitNickname,
+    updateSavedNickname,
+    setMoveLeft,
+    setMoveRight,
+    triggerPunchAction,
     handleCanvasPointerDown,
     handleCanvasPointerMove,
   };

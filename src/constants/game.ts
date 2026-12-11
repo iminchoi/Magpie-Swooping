@@ -37,4 +37,5 @@ export const GAME_CONFIG = {
   rankingStorageKey: "magpie_weave_ranking_v1",
   nicknameStorageKey: "magpie_weave_nickname_v1",
   muteStorageKey: "magpie_weave_muted_v1",
+  settingsStorageKey: "magpie_weave_settings_v1",
 } as const;
